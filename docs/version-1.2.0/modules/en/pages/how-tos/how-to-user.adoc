@@ -2,7 +2,7 @@ include::partial$variables.adoc[]
 
 = Interacting with Liz (AI Assistant)
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: Learn how to use Liz, the AI assistant in {project-name}, to troubleshoot resources and manage workloads.
 
@@ -77,5 +77,103 @@ Not sure where to start? Try asking Liz these questions:
 | *Navigation* | "What is the meaning of this status?" | *Context Logic* (interprets resource status from the UI)
 | *Troubleshooting* | "The application is slow; find the root cause." | *SUSE Observability Agent* (analyzes metrics and logs)
 | *Skills up* | "How do I install a helm chart in Rancher?" | *Knowledge * (provides documentation sources)
-| *Provisioning* | "Analyze the cluster and troubleshoot any problems." | *Rancher-Provisioning Agent* (checks infrastructure health)
+| *Provisioning* | "Analyze the cluster and troubleshoot any problems." | *Cluster Provisioning Agent* (checks infrastructure health)
+| *Provisioning* | "Debug the failed plan on the `my-cluster` cluster." | *Cluster Provisioning Agent* (collects the `rancher-system-agent` logs and machine plan status of the failing node, after you confirm)
+| *Backup* | "Take an etcd snapshot of `my-cluster` before I upgrade it." | *Cluster Provisioning Agent* (requests an etcd snapshot and lists the snapshots of the cluster)
+| *Capacity* | "Check the resource usage of `my-cluster`. Does it need more nodes?" | *Rancher Agent* (reports requests, limits and actual usage for the cluster and each node)
+| *Autoscaling* | "Enable autoscaling for the `worker` node pool of `my-cluster` with 2 to 5 nodes." | *Cluster Provisioning Agent* (checks the autoscaling configuration and updates the node pool, after you confirm)
 |===
+
+[#provisioning-operations]
+== Cluster provisioning operations
+
+The built-in *Cluster Provisioning Agent* analyzes, creates and scales clusters. It can also diagnose failed provisioning plans, take etcd snapshots and manage the autoscaling of node pools. Some of these tools depend on settings that your administrator configures, such as read-only mode, and some need specific permissions. For more information, see xref:how-tos/how-to-admin.adoc#provisioning-tools-setup[Configure the Cluster Provisioning Agent tools].
+
+Liz asks you to confirm the following actions before it runs them:
+
+* `createImportedCluster`
+* `scaleClusterNodePool`
+* `createK3kCluster`
+* `investigateFailedProvisioningPlanApplication`
+* `updateNodePoolAutoscaling`
+
+For more information, see xref:how-tos/how-to-user.adoc#user-confirmation[Confirming Actions].
+
+[#plan-failure-diagnostics]
+=== Diagnosing failed provisioning plans
+
+When a node of a downstream cluster fails to apply its machine plan, you can ask Liz to investigate the failure. For example, ask: "Debug the failed plan on the `my-cluster` cluster." After you confirm, the `investigateFailedProvisioningPlanApplication` tool collects the following data for one node:
+
+* Selected fields of the machine plan secret. These fields are the checksums, failure count, maximum number of failures, plan revision, plan state, last apply time and probe statuses. The tool also explains which checksum it used. It doesn't return the plan itself.
+* The `rancher-system-agent` logs related to the failing plan and the status of the `rancher-system-agent` service. If the machine plan isn't available, the tool returns the most recent `rancher-system-agent` logs instead.
+
+Liz uses this data to explain why the plan failed. For more information about the data that is sent to the large language model (LLM), see xref:explanations/shared-data.adoc[Shared Data and Context].
+
+==== How the tool collects node logs
+
+To read the logs, the tool creates a short-lived job in the `cattle-system` namespace of the downstream cluster:
+
+* The job runs on the failing node. It tolerates all taints, so it also runs on nodes that are cordoned or not ready.
+* The container runs as the `root` user and mounts the root file system of the node as read-only. It reads the journal of the `rancher-system-agent` service.
+* The job stops after three minutes, and Kubernetes deletes it 120 seconds after it finishes.
+* The tool waits up to three minutes and 30 seconds for the logs and deletes the job when it's done. If the request is canceled, the job can keep running until it reaches its deadline.
+
+The tool runs with your permissions. For the permissions that you need, see xref:how-tos/how-to-admin.adoc#provisioning-permissions[Permissions for plan diagnostics].
+
+==== Supported clusters
+
+The plan diagnostics tool supports the following clusters:
+
+* RKE2 and K3s clusters provisioned by Rancher, and custom clusters. Identify the node by its Cluster API (CAPI) machine name.
+* Imported clusters with day-2 operations enabled. Identify the node by its Kubernetes node name. Your administrator enables day-2 operations in Rancher. For more information, see xref:how-tos/how-to-admin.adoc#provisioning-imported-day2[Enable day-2 operations for imported clusters].
+
+The tool doesn't support the local cluster. It also doesn't support hosted clusters, such as Azure Kubernetes Service (AKS), Amazon Elastic Kubernetes Service (EKS) and Google Kubernetes Engine (GKE).
+
+[#etcd-snapshots]
+=== Taking etcd snapshots
+
+The *Cluster Provisioning Agent* takes and lists etcd snapshots of RKE2 and K3s clusters provisioned by Rancher. For example, ask: "Take an etcd snapshot of `my-cluster` before I upgrade it." The local cluster and imported clusters aren't supported.
+
+[cols="1,3", options="header"]
+|===
+| Tool | Description
+
+| `createClusterSnapshot`
+| Takes an on-demand etcd snapshot of the cluster. The snapshot is taken asynchronously.
+
+| `listClusterSnapshots`
+| Lists the etcd snapshots of the cluster, newest first. For each snapshot, it returns the creation time, node, location, size, status and storage type. The storage type is local or S3.
+|===
+
+[#resource-usage]
+=== Checking resource usage
+
+The *Rancher Agent* reports the resource usage of a cluster to help you plan its capacity. For example, ask: "Check the resource usage of `my-cluster`. Does it need more nodes?"
+
+[cols="1,3", options="header"]
+|===
+| Tool | Description and requirements
+
+| `getClusterResourceUsage`
+| Reports the capacity, allocatable resources, requests and limits for CPU, memory and pods. It reports them for the whole cluster and for each node, with the number of ready nodes and pending pods. The actual usage requires the Kubernetes Metrics Server and permission to read node metrics.
+|===
+
+[#autoscaling]
+=== Managing autoscaling
+
+The *Cluster Provisioning Agent* checks and changes the autoscaling configuration of node pools. For example, ask: "Enable autoscaling for the `worker` node pool of `my-cluster` with 2 to 5 nodes."
+
+[cols="1,3", options="header"]
+|===
+| Tool | Description and limitations
+
+| `getClusterAutoscaling`
+| Reports whether autoscaling is supported, enabled and paused for a cluster. It also reports the state of the cluster autoscaler and the minimum, maximum and current size of each node pool.
+
+| `updateNodePoolAutoscaling`
+| Enables, changes or disables autoscaling for a node pool by setting its minimum and maximum size. The minimum size is at least one node, and the maximum size can't be lower than the minimum size. Autoscaling isn't supported for etcd node pools.
+|===
+
+Autoscaling is only supported for RKE2 and K3s clusters provisioned by Rancher with machine pools. It isn't supported for the local cluster, or for custom, imported or K3k clusters. The cluster autoscaler scales node pools only when your administrator enables the `cluster-autoscaling` feature flag in Rancher. The autoscaler must also not be paused for the cluster. For more information, see xref:how-tos/how-to-admin.adoc#provisioning-autoscaling-flag[Enable cluster autoscaling].
+
+The `scaleClusterNodePool` tool doesn't change the size of node pools that the cluster autoscaler manages. To change the size range of these node pools, ask Liz to update their autoscaling configuration.

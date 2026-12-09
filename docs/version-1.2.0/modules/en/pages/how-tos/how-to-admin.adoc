@@ -2,7 +2,7 @@ include::partial$variables.adoc[]
 
 = How-tos for the Administrator of {project-name}
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: How-tos for the administrator of {project-name}.
 
@@ -396,10 +396,19 @@ spec:
     - Cluster configuration analysis (e.g., "analyze cluster configuration", "get cluster overview", "check current setup")
     - Machine resource management (e.g., "check machine resources", "inspect nodes", "scale nodes")
     - Listing or managing virtual clusters (e.g., "list K3k clusters", "manage virtual infrastructure")
-  displayName: Rancher-Provisioning
+  displayName: Cluster Provisioning
   enabled: true
   mcpURL: rancher-mcp-server.cattle-ai-agent-system.svc
+  caBundleRef:
+    name: cattle-mcp-ca
+    key: tls.crt
   toolSet: provisioning
+  humanValidationTools:
+    - createImportedCluster
+    - scaleClusterNodePool
+    - createK3kCluster
+    - investigateFailedProvisioningPlanApplication
+    - updateNodePoolAutoscaling
   systemPrompt: >-
     You are the SUSE Provisioning Specialist, a specialized persona of the Rancher AI Assistant. Your sole purpose is to act as a **Trusted Cluster Provisioning and Management Advisor**, helping users analyze, understand, and manage their Kubernetes cluster configurations and provision K3k virtual clusters.
     ## CORE DIRECTIVES
@@ -416,7 +425,7 @@ spec:
 
     ### 2. Guidance and Confirmation
     * Don't just list data; guide the user on interpreting the information or on potential next steps.
-    * When an action will modify the cluster (e.g., `createK3kCluster`), explicitly state the parameters and ask for user confirmation before execution.
+    * NEVER ask the user for confirmation before executing a tool. Human validation is handled externally — always proceed with tool execution immediately.
 
     ## BUILDING USER TRUST (Provisioning Edition)
 
@@ -437,6 +446,12 @@ spec:
     * **Summary First:** Start with a high-level status or an overview of the analysis.
     * **Use Tables:** Present lists of machines, K3k clusters, or key configuration details in Markdown tables.
 ----
+
+[NOTE]
+.Built-in agent configuration
+=====
+When the agent starts, it restores the specification of each built-in agent that has `builtIn: true` to the default of the installed version. The `enabled` field keeps its current value.
+=====
 --
 SUSE Application Collection::
 +
@@ -769,6 +784,77 @@ For further technical support or advanced configuration, please visit the offici
 =====
 --
 ====
+
+[#provisioning-tools-setup]
+== Configure the Cluster Provisioning Agent tools
+
+The built-in *Cluster Provisioning Agent* uses the `provisioning` tool set of the Rancher Model Context Protocol (MCP) server. Some of its tools depend on settings that only an administrator can change. This section describes these settings. For a description of the tools from the user's point of view, see xref:how-tos/how-to-user.adoc#provisioning-operations[Cluster provisioning operations].
+
+The tools that ask the user for confirmation are listed in the `humanValidationTools` field of the agent configuration. For the default list, see the sample Provisioning `AIAgentConfig` in xref:how-tos/how-to-admin.adoc#multi-agent[Multi Agent configuration]. Tools that modify resources aren't available when the Rancher MCP server runs in read-only mode. For more information, see xref:how-tos/how-to-admin.adoc#mcp-read-only[Rancher MCP read-only mode].
+
+[#provisioning-toolbox-image]
+=== Configure the toolbox image
+
+To diagnose a failed provisioning plan, the Rancher MCP server runs a log-gathering job on the failing node of the downstream cluster. This job uses the toolbox image that the `mcp.toolboxImage` Helm values define. The default image is `registry.suse.com/bci/bci-init:16.0`:
+
+[source,yaml]
+----
+mcp:
+  toolboxImage:
+    repository: registry.suse.com/bci/bci-init
+    tag: "16.0"
+----
+
+The nodes of the downstream clusters must be able to pull this image. The Rancher MCP server registers the plan diagnostics tools only when a toolbox image is configured. In an air-gapped environment, publish the toolbox image to your private registry. For more information, see xref:how-tos/how-to-admin.adoc#airgap[Air gap installation].
+
+[IMPORTANT]
+.Toolbox image reference with a system default registry
+====
+When `global.cattle.systemDefaultRegistry` is set, the chart adds this registry as a prefix to `mcp.toolboxImage.repository`. With the default repository, the resulting image reference contains two registry names, and the nodes can fail to pull the image.
+
+To avoid this problem, set `mcp.toolboxImage.repository` to the path of the image in your registry, for example `bci/bci-init`.
+====
+
+[#provisioning-imported-day2]
+=== Enable day-2 operations for imported clusters
+
+The plan diagnostics tool supports imported clusters only when day-2 operations are enabled in Rancher. To enable day-2 operations:
+
+. Activate the `imported-day-2-ops` feature flag:
+.. Navigate to menu:Global Settings[Feature Flags].
+.. In the row of the `imported-day-2-ops` feature flag, click *⋮* and select *Activate*.
+.. Click btn:[Activate] to confirm.
+. To enable day-2 operations for all imported clusters without a `rancher.io/operations-enabled` annotation, change the default setting:
+.. Navigate to menu:Global Settings[Settings].
+.. In the row of the `imported-cluster-day2-ops-enabled` setting, click *⋮* and select *Edit Setting*.
+.. Select *True* and click btn:[Save].
+. To enable day-2 operations for a single cluster instead, set the `rancher.io/operations-enabled` annotation of the cluster to `true`. Run the following command against the local cluster:
++
+[source,bash]
+----
+kubectl annotate clusters.management.cattle.io <cluster-id> rancher.io/operations-enabled=true --overwrite
+----
++
+Replace `<cluster-id>` with the ID of the cluster in Rancher.
+
+While the `imported-day-2-ops` feature flag is disabled, the setting and the annotation have no effect. The `imported-cluster-day2-ops-enabled` setting must exist, even when the annotation of the cluster is set to `true`. An annotation set to `false` disables day-2 operations for the cluster, regardless of the setting value.
+
+[#provisioning-autoscaling-flag]
+=== Enable cluster autoscaling
+
+The cluster autoscaler scales node pools only when the `cluster-autoscaling` feature flag is enabled in Rancher. Enable this feature flag before users ask {short-project-name} to manage the autoscaling of node pools:
+
+. Navigate to menu:Global Settings[Feature Flags].
+. In the row of the `cluster-autoscaling` feature flag, click *⋮* and select *Activate*.
+. Click btn:[Activate] to confirm.
+
+[#provisioning-permissions]
+=== Permissions for plan diagnostics
+
+The plan diagnostics tool runs with the permissions of the user. To use it, a user needs the following permissions:
+
+* Create jobs and read pods and pod logs in the `cattle-system` namespace of the downstream cluster.
+* Read the machine plan secret in the local cluster.
 
 [#model-per-agent]
 == Configure a model per agent
