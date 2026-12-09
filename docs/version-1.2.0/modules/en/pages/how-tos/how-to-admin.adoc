@@ -2,7 +2,7 @@ include::partial$variables.adoc[]
 
 = How-tos for the Administrator of {project-name}
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: How-tos for the administrator of {project-name}.
 
@@ -1068,6 +1068,127 @@ Update the chart with the new configuration:
 ----
 helm upgrade --install --namespace cattle-ai-agent-system --create-namespace -f values.yaml rancher-ai-agent {oci-reg}
 ----
+
+[#mcp-stdio]
+== Use the Rancher MCP server from external MCP clients
+
+You can use the Rancher MCP server outside of {short-project-name}, from an external MCP client such as Claude Code or Gemini CLI.
+In stdio mode, the MCP client starts the Rancher MCP server as a local subprocess.
+The client and the server exchange MCP messages over standard input and output.
+The LLM of the MCP client can then use the Rancher MCP tools to query and manage your Rancher clusters.
+
+In stdio mode, the Rancher MCP server runs on your workstation, not in the cluster.
+The `rancher-ai-agent` Helm chart doesn't configure it.
+The server uses a single Rancher API token for every tool call.
+
+[NOTE]
+.Version requirement
+====
+The stdio mode is available starting with version 1.2.0 of the Rancher MCP server image (`rancher-ai-mcp`).
+====
+
+[IMPORTANT]
+.API token permissions
+====
+The Rancher MCP server runs every tool call with the permissions of the user that owns the API token.
+Anything that this user can read or change in Rancher, the MCP client and its LLM can also read or change.
+{short-project-name} asks users to confirm actions that create or modify resources, but the Rancher MCP server in stdio mode doesn't.
+Whether the MCP client asks you to approve a tool call depends on the client and its configuration.
+The tools also send the data they return, such as resource definitions and logs, to the LLM provider of the MCP client.
+
+To limit the risk:
+
+* Create the API token for a dedicated user that only has the permissions it needs, rather than for an administrator.
+* Set an expiration date on the API token, and delete the token when you no longer need it.
+* Add the `--read-only` flag to only expose the tools that query Rancher.
+For more information, see xref:how-tos/how-to-admin.adoc#mcp-read-only[Rancher MCP read-only mode].
+* Don't commit MCP client configuration files that contain the API token to source control.
+====
+
+=== Create a Rancher API token
+
+. In the upper-right corner of the Rancher UI, select menu:User avatar[Account & API Keys].
+. Click btn:[Create API Key].
+. Enter a description and select an expiration period.
+. Leave the scope empty.
+A scoped API key only works against the Kubernetes API of a single cluster.
+. Click btn:[Create].
+. Copy the **Bearer Token** and store it in a secure location.
+Rancher only displays it once.
+
+For more information, see the link:https://documentation.suse.com/cloudnative/rancher-manager/latest/en/rancher-admin/users/settings/api-keys.html[API Keys] documentation.
+
+=== Server flags for stdio mode
+
+To run the Rancher MCP server in stdio mode, the MCP client runs the `mcp serve` command of the `rancher-ai-mcp` image.
+The command accepts the following flags:
+
+[cols="1,3", options="header"]
+|===
+| Flag | Description
+| `--stdio` | Serves MCP over standard input and output instead of HTTP.
+| `--rancher-url` | URL of the Rancher server. If not set, the server uses the `RANCHER_URL` environment variable.
+| `--rancher-token` | Rancher API token used for all tool calls. If not set, the server uses the `RANCHER_TOKEN` environment variable.
+| `--insecure` | Skips the TLS verification of the Rancher server certificate. By default, the server checks the certificate against the system trust store of the container. Use this flag if the Rancher server uses a self-signed certificate or a certificate signed by a private CA (certificate authority). *Warning:* Only use this flag in test environments. An attacker who intercepts the connection can read the API token and act with its permissions.
+| `--read-only` | Only registers the tools that query Rancher.
+|===
+
+The server writes its logs to standard error, because the MCP protocol uses standard output.
+
+=== Configure the MCP client
+
+The following examples start the Rancher MCP server with Docker.
+In the examples, replace these placeholders:
+
+* `<api-token>`: the bearer token of the Rancher API key.
+* `<version>`: version 1.2.0 or later of the image.
+
+The `--interactive` option of `docker run` keeps the standard input of the container open, which the stdio mode requires.
+The MCP client sets the `RANCHER_URL` and `RANCHER_TOKEN` environment variables.
+The `--env` options of `docker run` without a value pass these variables to the container, which keeps the API token out of the container arguments.
+To skip the TLS verification of the Rancher server certificate, add the `--insecure` flag after `--stdio`.
+
+To configure Claude Code, run the `claude mcp add` command:
+
+[source,bash]
+----
+claude mcp add \
+  --env RANCHER_URL=https://rancher.example.com \
+  --env RANCHER_TOKEN=<api-token> \
+  rancher -- \
+  docker run --interactive --rm \
+  --env RANCHER_URL --env RANCHER_TOKEN \
+  registry.suse.com/rancher/rancher-ai-mcp:<version> \
+  mcp serve --stdio
+----
+
+To configure Gemini CLI, add the `rancher` entry to the `mcpServers` section of `~/.gemini/settings.json`:
+
+[source,json]
+----
+{
+  "mcpServers": {
+    "rancher": {
+      "command": "docker",
+      "args": [
+        "run", "--interactive", "--rm",
+        "--env", "RANCHER_URL",
+        "--env", "RANCHER_TOKEN",
+        "registry.suse.com/rancher/rancher-ai-mcp:<version>",
+        "mcp", "serve", "--stdio"
+      ],
+      "env": {
+        "RANCHER_URL": "https://rancher.example.com",
+        "RANCHER_TOKEN": "<api-token>"
+      }
+    }
+  }
+}
+----
+
+To configure the server for a single project, use `.gemini/settings.json` in the project directory instead.
+
+To verify the configuration, start a new session in the MCP client and ask a question about your clusters, for example `List my Rancher clusters`.
 
 [#airgap]
 == Air Gap installation
