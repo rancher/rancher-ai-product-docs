@@ -204,4 +204,184 @@ Not sure where to start? Try asking Liz these questions:
 | *Troubleshooting* | "The application is slow; find the root cause." | *SUSE Observability Agent* (analyzes metrics and logs)
 | *Skills up* | "How do I install a helm chart in Rancher?" | *Knowledge * (provides documentation sources)
 | *Provisioning* | "Analyze the cluster and troubleshoot any problems." | *Rancher-Provisioning Agent* (checks infrastructure health)
+| *Users* | "Which users haven't logged in for 90 days?" | *Rancher Agent* (reads users, last logins and token use)
+| *Authentication* | "Which authentication providers are enabled?" | *Rancher Agent* (lists the enabled authentication providers)
+| *Global roles* | "Assign the global role cm-reader to the group devs." | *Rancher Agent* (creates a global role binding after you confirm)
+| *Permissions* | "Why can't user alice create ConfigMaps in namespace web-app?" | *Rancher Agent* (reads users, roles and role bindings)
+| *Projects* | "Give alice the read-only role on project web." | *Rancher Agent* (adds a project member after you confirm)
+| *Quotas* | "Review the quota of project web and recommend changes." | *Rancher Agent* (compares project and namespace quotas with usage)
+| *Audit* | "Who deleted the user bob in the last 24 hours?" | *Rancher Agent* (searches the Rancher audit log, see <<audit-log-search,prerequisites>>)
 |===
+
+[#rancher-users-roles-projects]
+== Managing Rancher users, roles and projects
+
+You can ask Liz to review users, analyze permissions and manage global roles, project membership and quotas.
+Liz can also move namespaces and search the Rancher API audit log.
+The Rancher agent handles these requests with the tools in the following table.
+
+{short-project-name} runs every tool with your Rancher permissions.
+You can only view and change what Rancher role-based access control (RBAC) already allows you to.
+For example, to manage global roles, you need the Rancher permissions to create and delete global roles and global role bindings.
+
+Tools that change resources ask for your confirmation before they run, as described in <<user-confirmation>>.
+If your administrator enabled xref:how-tos/how-to-admin.adoc#mcp-read-only[read-only mode] for the Rancher MCP server, only the read-only tools are available.
+
+.Tools for Rancher users, roles and projects
+[cols="1,2,1", options="header"]
+|===
+| Area | Tools | Changes resources
+
+| **Users and authentication**
+| `getCurrentUser`, `getUser`, `listUsers`, `listAuthProviders`, `auditInactiveUsers`, `listTokenUsage`
+| No
+
+| **Permission analysis**
+| `getRoleTemplate`, `listRoleTemplates`, `listClusterRoleTemplateBindings`, `listProjectRoleTemplateBindings`, `listGlobalRoles`, `getGlobalRole`, `listGlobalRoleBindings`
+| No
+
+| **Project membership**
+| `createProjectRoleTemplateBinding`
+| Yes
+
+| **Global roles**
+| `createGlobalRole`, `createGlobalRoleBinding`, `deleteGlobalRole`, `deleteGlobalRoleBinding`
+| Yes
+
+| **Project and namespace quotas**
+| `auditProjectQuota` (read-only), `updateProjectQuota`, `updateNamespaceQuota`
+| Yes
+
+| **Namespaces**
+| `moveNamespace`
+| Yes
+
+| **Audit log**
+| `searchAuditLogs`
+| No
+|===
+
+These tools work without additional configuration, except for the audit log search.
+For the audit log prerequisites, see <<audit-log-search>>.
+
+[#user-auth-tools]
+=== Reviewing users and authentication
+
+The user and authentication tools answer questions about user accounts, logins and tokens.
+Examples are "Who am I?", "Which authentication providers are enabled?" or "Which users haven't logged in for 90 days?".
+
+* **Current user:** `getCurrentUser` returns the user that owns the credentials of the request.
+It includes the user ID, the login name, the group principals and the principal IDs with their authentication providers.
+* **Authentication providers:** `listAuthProviders` lists the enabled authentication providers, for example `local`, `openldap` or `github`.
+Every user can use this tool.
+* **User details:** `getUser` finds a user by user ID, login name, display name or principal ID.
+It also finds a user by the user name at an external provider, such as an email address.
+It returns the authentication providers that the user can log in with, the account status, the creation date and the last login.
+It also returns the groups of the user and the global roles bound to the user directly or through a group.
+If several users match, {short-project-name} asks which user you mean.
+* **User list:** `listUsers` returns the same summary for every user, without group membership.
+It leaves out the system accounts that Rancher creates for itself, unless you ask for them.
+* **Inactive users:** `auditInactiveUsers` reports users who haven't logged in or used a token for a given number of days.
+The longest inactive users come first, with their global roles, so inactive administrators stand out.
+* **Token usage:** `listTokenUsage` reports the tokens of each user with their type, expiry date and last use.
+Token types include session tokens, API keys and kubeconfig tokens.
+The tool never returns token values.
+
+Using an API token doesn't count as a login.
+A user who only uses API keys or kubeconfig files can look inactive in the last login data.
+`auditInactiveUsers` counts token use as activity by default.
+Deleted tokens leave no record, so their use isn't counted.
+
+Administrators see all users and tokens.
+Users who aren't allowed to list Rancher users and tokens only see their own user and tokens.
+
+[#permission-analysis]
+=== Analyzing permissions
+
+Use the permission analysis tools to answer questions such as "Why can't user alice create ConfigMaps in namespace web-app?".
+{short-project-name} reads the user and the role bindings of the user and of the user's groups.
+These include global role bindings and cluster and project role template bindings.
+It then reads the bound roles to explain which access the user has and which access is missing.
+
+You can identify a user by user name, user ID (for example, `u-abc12`), display name or principal ID.
+You can also list the bindings of a group.
+
+[#global-roles]
+=== Managing global roles
+
+* **Create a global role:** `createGlobalRole` creates a global role from rules and inherited cluster roles.
+Rules grant permissions in the `local` cluster, where Rancher runs.
+Inherited cluster roles grant the named cluster role templates in every downstream cluster.
+A global role needs at least one rule or one inherited cluster role.
+* **Assign a global role:** `createGlobalRoleBinding` assigns a global role to a user or a group.
+You can identify a group by its principal ID or by its name.
+{short-project-name} looks up group names in the enabled authentication providers.
+If the user or group already has the global role, {short-project-name} reports that no changes are needed and creates nothing.
+* **Remove a global role assignment:** `deleteGlobalRoleBinding` deletes a global role binding.
+{short-project-name} uses `listGlobalRoleBindings` to find the binding.
+* **Delete a global role:** {short-project-name} can't delete built-in global roles.
+When you delete a global role, Rancher also deletes its global role bindings.
+The confirmation prompt shows a warning with the number of users and groups that are bound to the role.
+
+[#project-membership-quotas]
+=== Managing project membership, quotas and namespaces
+
+* **Project membership:** `createProjectRoleTemplateBinding` grants a user or a group a role in a project.
+The default role is `project-member`.
+You can identify a group by its principal ID (for example, `openldap_group://cn=devs,ou=groups,dc=example,dc=org`) or by its name.
+{short-project-name} looks up group names in the enabled authentication providers.
+If the user or group already has the role in the project, {short-project-name} reports that no changes are needed and creates nothing.
+* **Quotas:** `auditProjectQuota` compares the quota of a project with the quotas allocated to its namespaces and with the actual usage.
+It reports findings such as resources close to their limit or over-provisioned quotas.
+`updateProjectQuota` and `updateNamespaceQuota` change only the values that you provide and keep the other values.
+A namespace quota requires a namespace default for the same resource in the project quota.
+{short-project-name} refuses a namespace quota change if the quotas of all namespaces together would exceed the project quota.
+* **Namespaces:** `moveNamespace` moves a namespace to another project by updating the `field.cattle.io/projectId` label and annotation of the namespace.
+
+[#rancher-users-roles-projects-limitations]
+=== Known limitations
+
+* `createGlobalRole` doesn't support namespaced rules.
+To create a global role that needs namespaced rules, use the Rancher UI.
+For example, the **{short-project-name} (Rancher AI Assistant) User** role uses namespaced rules.
+To restrict users to specific agents, clone this role in the UI as described in xref:how-tos/how-to-admin.adoc#rbac-restrict-agents[Restrict access to specific agents].
+* {short-project-name} can't remove project membership.
+No tool deletes project role template bindings.
+To remove a member from a project, use the Rancher UI.
+* Users who aren't allowed to list Rancher users can only look up their own user.
+For example, a project owner who isn't an administrator can't use {short-project-name} to grant project membership to another user.
+This is the case even if Rancher allows the project owner to do it in the UI.
+
+[#audit-log-search]
+=== Searching the Rancher audit log
+
+The read-only `searchAuditLogs` tool searches the Rancher API audit log.
+Use it to find out who created, changed or deleted a resource, such as a user, a role binding or a cluster, and when.
+
+**Prerequisites:**
+
+* Your administrator enabled the Rancher API audit log and set it to write to the `rancher-audit-log` sidecar container.
+For the Rancher configuration, see xref:how-tos/how-to-admin.adoc#enable-audit-log-search[Enable audit log search].
+* You're allowed to list pods and read pod logs in the `cattle-system` namespace of the `local` cluster.
+Administrators have this permission.
+For other users, {short-project-name} reports that access is denied and returns no audit data.
+
+**Search behavior:**
+
+* {short-project-name} reads the output of the `rancher-audit-log` container of each Rancher pod.
+Only the entries that are still in the current container log are available.
+Entries written to a file on the host (`auditLog.destination=hostPath`) or already removed from the container log aren't searched.
+* You can filter entries by user, HTTP method, request URI, response code range, time range and free text.
+You can also limit the results to requests that change resources.
+* Results are sorted newest first and are paginated.
+A page returns 50 entries by default and at most 500 entries.
+* By default, {short-project-name} returns only the first 512 bytes of each request body.
+If you ask for full bodies, {short-project-name} returns request and response bodies of up to 8192 bytes each.
+
+[IMPORTANT]
+.Audit log data is shared with the LLM provider
+====
+Audit log entries, including request bodies, are sent to the configured large language model (LLM) provider.
+Request bodies can contain the content of the resources that users created or changed.
+For more information, see xref:explanations/shared-data.adoc[Shared Data and Context].
+====

@@ -2,7 +2,7 @@ include::partial$variables.adoc[]
 
 = Shared Data and Context
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: How {project-name} manages context and secure data collection from Rancher and downstream clusters.
 
@@ -38,6 +38,18 @@ The following list of actions defines the data collected from the Rancher Manage
 
 | **Continuous Delivery & GitOps**
 | `listGitRepos`, `getGitRepo`, `analyzeFleetResources`
+
+| **Users and Authentication**
+| `getCurrentUser`, `getUser`, `listUsers`, `listAuthProviders`, `auditInactiveUsers`, `listTokenUsage`
+
+| **Permission Analysis**
+| `getRoleTemplate`, `listRoleTemplates`, `listClusterRoleTemplateBindings`, `listProjectRoleTemplateBindings`, `listGlobalRoles`, `getGlobalRole`, `listGlobalRoleBindings`
+
+| **Project and Namespace Quotas**
+| `auditProjectQuota`
+
+| **Audit Log**
+| `searchAuditLogs`
 |===
 
 These actions fetch data from the environment and share the result with the LLM. 
@@ -45,7 +57,11 @@ These actions fetch data from the environment and share the result with the LLM.
 
 * Secrets and API keys
 * Usernames and groups
+* User details, such as authentication providers, account status and last login times
+* Token usage, such as the type, expiry date and last use of each token (token values aren't shared)
 * IP addresses and network configurations
+* Role bindings, project members and quotas
+* Rancher API audit log entries, including user identities, client IP addresses, request URIs, request bodies and, if you ask for full bodies, response bodies
 
 == Handling Sensitive Information
 

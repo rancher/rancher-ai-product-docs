@@ -1352,6 +1352,32 @@ Restart the rancher-ai-agent:
 kubectl rollout restart deployment -n cattle-ai-agent-system rancher-ai-agent
 ----
 
+[#enable-audit-log-search]
+== Enable audit log search
+
+Users can ask {short-project-name} who created, changed or deleted a Rancher resource.
+The Rancher agent finds the answer in the Rancher API audit log.
+It reads this log from the `rancher-audit-log` sidecar container of each Rancher pod.
+The search works only if Rancher writes the audit log to this container.
+
+To enable the audit log, set the following values when you install or upgrade the Rancher Helm chart:
+
+[source,yaml]
+----
+auditLog:
+  enabled: true
+  destination: sidecar
+----
+
+The `auditLog.level` value defines how much detail each entry contains, including whether Rancher records request bodies.
+For details, see link:https://documentation.suse.com/cloudnative/rancher-manager/latest/en/observability/logging/enable-api-audit-log.html[Enabling the API Audit Log] in the Rancher documentation.
+{short-project-name} doesn't search entries written to a file on the host (`auditLog.destination=hostPath`).
+
+To search the audit log, users must be allowed to list pods and read pod logs in the `cattle-system` namespace of the `local` cluster.
+Administrators have this permission.
+
+For how users search the audit log and which data is sent to the LLM provider, see xref:how-tos/how-to-user.adoc#audit-log-search[Searching the Rancher audit log].
+
 [#ui-tools]
 == Managing UI Tools
 
