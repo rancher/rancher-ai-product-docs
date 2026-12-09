@@ -959,7 +959,7 @@ If you are using Server-Sent Events (SSE), please switch to a streamable HTTP co
 |===
 | Field | Description
 | **Name** | The identifying name for your Agent.
-| **Agent Profile** | A clear summary of the Agent's purpose. **Include example prompts**, as {short-project-name} uses this description to route user requests to the correct Agent.
+| **Agent Profile** | A clear summary of the Agent's purpose. **Include example prompts**, as {short-project-name} uses this description to route user requests to the correct Agent when users select *Adaptive Agent(s) Selection* in the chat.
 | **Endpoint** | The accessible URL of your MCP server +
 **Note**: The server must support Streamable HTTP.
 | **Authentication Type** | Choose the authentication method used to reach your MCP server: **Rancher Authentication** (internal), **Basic Authentication**, **OAuth2 authentication**, **Custom Headers authentication**, or **None**. +
@@ -1365,8 +1365,8 @@ Available UI Tools include:
 * **Select Options**: A list of max 3 options to choose from in case of the assistant needs additional information to proceed
 * **Explore**: Buttons to navigate to a related area in the Rancher UI.
 * **Open Console Logs**: Button to open the logs of a pod/container in the Rancher UI.
-* **Show Yaml**: Button to open a YAML viewer with the content of a resource.
-* **Show Yaml Diff**: Button to open a YAML viewer with the diff of a resource between the current state and the desired state.
+* **Show YAML**: Button to open a YAML viewer with the content of a resource.
+* **Show YAML Diff**: Button to open a YAML viewer with the diff of a resource between the current state and the desired state.
 
 === Installing UI Tools
 
@@ -1389,6 +1389,20 @@ The admins can control which UI Tools are available in the chat interface throug
 
 image::ui-tools-settings.png[UI Tools settings]
 
+[#ui-tools-details]
+To learn what a UI tool does before you enable or disable it, click the tool card in the **UI Tools** section. A details panel opens on the side of the page and displays the following information:
+
+* The name, description, category and revision of the tool.
+* **Detail**: An explanation of what the tool does.
+* **Usage**: An explanation of how users interact with the tool in the chat.
+* Preview screenshots of the tool in the chat. Click a screenshot to open it at full size in a new browser tab.
+
+image::ui-tools-details.png["Details panel of the Show YAML Diff UI tool with its description, revision, detail and preview screenshots", width="50%", align="center"]
+
+The preview screenshots are downloaded from the `rancher/rancher-ai-ui` GitHub repository. If your browser cannot reach GitHub, for example, in an air-gapped environment, the panel displays `Preview unavailable` instead of the screenshots.
+
+To close the details panel, click the close icon, click outside the panel or press kbd:[Esc].
+
 **UI Tools in action: Suggestions (Quick Actions) and Explore (View Pods)**
 
 When enabled, the assistant will include the corresponding UI elements in its responses whenever applicable, providing a more interactive and efficient user experience.
@@ -1400,7 +1414,7 @@ image::ui-tools-example.png[UI Tools in action]
 The UI tools consume additional tokens and increase the response time, so you may want to disable some of them (or all) if you prefer a faster and more concise response from the assistant.
 
 [#persistconversations]
-== Persist chat conversations
+== Persist chat conversations (experimental)
 
 Platform Administrators can persist chat conversations with {short-project-name} by using a PostgreSQL database. By default, conversation persistence is disabled.
 

@@ -133,7 +133,7 @@ To stop desktop notifications, open the chat menu and select *Disable Desktop No
 
 [#manual-agent-selection]
 == Switching Agents
-By default, Liz uses "Smart Routing" to send your request to the best specialized agent (e.g., a Security Agent for vulnerabilities). 
+When more than one AI agent is available to you, Liz uses *Adaptive Agent(s) Selection* by default. In this mode, Liz automatically sends your request to the most suitable specialized agents based on your configuration and environment. For example, Liz sends questions about vulnerabilities to a Security Agent.
 
 If you want to talk to a specific agent manually:
 
@@ -141,9 +141,11 @@ If you want to talk to a specific agent manually:
 +
 image:multi-agent-selection.png[Agent selection button, width="50%"]
 
-. Choose the desired agent from the list.
+. Select the desired agent from the list.
 
-NOTE: If Liz notices you frequently using the same agent, it may suggest switching to manual mode for that session.
+To return to *Adaptive Agent(s) Selection*, select it from the list.
+
+NOTE: *Adaptive Agent(s) Selection* can take longer to respond than manual agent selection. If Liz selects the same agent for several consecutive prompts in *Adaptive Agent(s) Selection*, it suggests switching to manual agent selection.
 
 [#multi-step-planning]
 == Working with multi-step plans
