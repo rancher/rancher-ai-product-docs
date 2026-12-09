@@ -824,6 +824,64 @@ spec:
 When `llmModelEnabled` is `false` (the default), `llmModel` is ignored and the agent falls back to the model configured for the global AI provider. When `llmModelEnabled` is `true`, the value of `llmModel` must be a model supported by the currently configured provider.
 ====
 
+[#multi-step-planning]
+== Configure multi-step planning
+
+By default, {short-project-name} uses a supervisor to route each request to the most suitable AI agents. When you enable multi-step planning, a planner replaces the supervisor. The planner splits a complex request into an ordered plan of tasks and assigns each task to an AI agent. It runs the tasks one after the other and combines the results into a single answer. Users can follow the progress of the plan in the chat. For more information, see xref:explanations/architecture.adoc#planner-mode[Planner mode].
+
+Multi-step planning has the following requirements and behavior:
+
+* It applies only to requests sent with the *Adaptive Agent(s) Selection* option. When a user selects a specific agent, the request goes directly to that agent.
+* It requires at least two available AI agents. With a single agent, requests go directly to that agent.
+* Simple requests that need only one task go directly to the assigned agent. The chat does not show a plan for them.
+
+You can also require users to approve each multi-step plan before it runs. While a plan waits for approval, users can request changes to it or cancel it. For the user workflow, see xref:how-tos/how-to-user.adoc#multi-step-planning[Working with multi-step plans].
+
+Both options are disabled by default in the Helm chart. The guided installation of the agent from the Rancher UI enables both options. You can change them later in the *Chat* settings.
+
+=== Configure multi-step planning via the UI
+
+. Navigate to menu:Global Settings[AI Assistant].
+. In the *Chat* section, under *Multi-Step Planning*, select *Enable multi-step planning for complex operations (Adaptive Mode only)*.
+. Optionally, select *Require manual approval before executing a multi-step plan*. This option is displayed only when multi-step planning is enabled.
+. Click btn:[Apply]. The agent restarts, which can take a few seconds.
+
+image::multi-step-planning-settings.png[Multi-Step Planning options in the Chat section of the AI Assistant settings., align="center"]
+
+=== Configure multi-step planning via the Helm chart
+
+Use the following Helm values to enable multi-step planning and plan approval:
+
+[source,yaml]
+----
+plan:
+  enabled: true
+planApproval:
+  enabled: true
+----
+
+These values set `PLAN_ENABLED` and `PLAN_APPROVAL_ENABLED` in the `llm-config` ConfigMap. The `planApproval.enabled` value has an effect only when `plan.enabled` is `true`.
+
+Update the chart:
+
+[source,bash,subs="attributes+"]
+----
+helm upgrade --install --namespace cattle-ai-agent-system --create-namespace -f values.yaml rancher-ai-agent {oci-reg}
+----
+
+Restart the `rancher-ai-agent` deployment:
+
+[source,bash]
+----
+kubectl rollout restart deployment -n cattle-ai-agent-system rancher-ai-agent
+----
+
+[NOTE]
+.Token usage and response time
+====
+The planner sends more requests to the LLM than the supervisor. For example, it uses the LLM to create the plan, check the result of each task and combine the results. Expect higher token usage and longer response times for requests that result in a plan.
+====
+
 [#bring-your-own-mcp]
 == Bring your own MCP
 

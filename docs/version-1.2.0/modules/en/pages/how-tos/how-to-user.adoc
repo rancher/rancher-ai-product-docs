@@ -2,7 +2,7 @@ include::partial$variables.adoc[]
 
 = Interacting with Liz (AI Assistant)
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: Learn how to use Liz, the AI assistant in {project-name}, to troubleshoot resources and manage workloads.
 
@@ -62,6 +62,50 @@ image:multi-agent-selection.png[Agent selection button, width="50%"]
 . Choose the desired agent from the list.
 
 NOTE: If Liz notices you frequently using the same agent, it may suggest switching to manual mode for that session.
+
+[#multi-step-planning]
+== Working with multi-step plans
+
+If your administrator enabled multi-step planning, Liz can split a complex request into an ordered plan of tasks. Each task is assigned to a specialized agent. For example, the request "Create a namespace and deploy Redis in it" can result in two tasks. The first task creates the namespace, and the second task creates the deployment. To enable this feature, see xref:how-tos/how-to-admin.adoc#multi-step-planning[Configure multi-step planning].
+
+Multi-step planning works only when *Adaptive Agent(s) Selection* is selected in the agent list. Requests that need only one task are sent directly to the right agent, without a plan.
+
+[#plan-progress]
+=== Following the progress of a plan
+
+When Liz creates a plan, the chat displays a plan card. The card lists the tasks in their execution order, together with the agent assigned to each task. Liz runs the tasks one after the other and passes the results of each completed task to the next ones. The card shows a progress bar and the status of each task.
+
+image::plan-progress.png[Plan card that lists three tasks with their assigned agents and a progress bar., width="50%", align="center"]
+
+When all tasks are complete, the card shows *All tasks have been completed*. Liz then replies with a single answer that combines the results of all tasks.
+
+During a plan, an agent can still ask you for more information or for a confirmation before it modifies your environment. The plan pauses until you reply. For more information about confirmations, see xref:how-tos/how-to-user.adoc#user-confirmation[Confirming Actions].
+
+[#plan-approval]
+=== Reviewing and approving a plan
+
+image::plan-approval.png[Plan card awaiting approval with the Cancel and Start Execution buttons., width="50%", align="center"]
+
+If your administrator requires plan approval, the plan card shows *Awaiting approval to execute the following tasks* and no task runs until you decide. You can do the following:
+
+* *Approve the plan:* Click btn:[Start Execution]. After you approve a plan, you cannot send a new prompt until the execution is complete.
+* *Request changes:* Reply in the chat with your feedback, for example "Use the `production` namespace instead". Liz explains what changed and displays an updated plan for you to review again.
+* *Reject the plan:* Click btn:[Cancel] or reply that you want to cancel the plan.
+
+While an approved plan runs, you can stop it at any time by clicking btn:[Cancel Execution]. The remaining tasks do not run, and the card shows *Plan execution has been canceled*.
+
+[#plan-failure]
+=== Recovering from a failed task
+
+If a task fails, Liz stops the plan and does not run the remaining tasks, because they can depend on the failed task. The card shows *Plan execution has been stopped*, and Liz explains which task failed and why. Liz then offers the following quick actions:
+
+* *Retry executing the failed subtask:* Runs the plan again from the failed task. The results of the tasks that already completed are kept.
+* *Restart the execution of the entire plan:* Runs all tasks of the plan again from the beginning.
+* *Request more details about the failure:* Liz gives more information about what went wrong.
+
+If you cancel a confirmation during a plan, Liz stops the plan in the same way. Liz then offers to retry the canceled task or to restart the entire plan.
+
+You can also reply with more information or an adjusted request. Liz then creates a new plan that takes the failure into account.
 
 [#prompt-examples]
 == Example Prompts to Try

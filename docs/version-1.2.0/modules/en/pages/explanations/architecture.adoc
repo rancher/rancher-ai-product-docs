@@ -2,11 +2,11 @@ include::partial$variables.adoc[]
 
 = Architecture
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: An introduction to the multi-agent architecture of {project-name}.
 
-The system is designed as a **hierarchical multi-agent ecosystem**. It uses a central **Supervisor ({short-project-name})** to orchestrate requests across multiple specialized **AI Agents**, each connected to one or more **MCP (Model Context Protocol)** servers.
+The system is designed as a **hierarchical multi-agent ecosystem**. It uses a central **Supervisor ({short-project-name})** to orchestrate requests across multiple specialized **AI Agents**, each connected to one or more **MCP (Model Context Protocol)** servers. When multi-step planning is enabled, a **Planner** replaces the supervisor. For more information, see xref:explanations/architecture.adoc#planner-mode[Planner mode].
 
 == Components
 
@@ -62,6 +62,8 @@ is responsible for:
 4. **Agent Acting**: If the plan requires external operations, the agent calls the appropriate MCP Server tools using the user's secure token.
 5. **Response Formulation**: The LLM takes the tool outputs and crafts a coherent, human-readable response.
 6. **Final Response**: {short-project-name} delivers the Agent's synthesized answer back to the UI.
+
+In planner mode, step 2 is replaced by an explicit plan. Steps 3 to 5 run once for each task in the plan, and the planner combines the results before step 6. For more information, see xref:explanations/architecture.adoc#planner-mode[Planner mode].
 
 [mermaid]
 ----
@@ -153,4 +155,53 @@ style ObsAgent fill:#d4edda,stroke:#28a745
 style SecAgent fill:#d4edda,stroke:#28a745
 style MCP_Obs fill:#cce5ff,stroke:#007bff
 style MCP_Sec fill:#cce5ff,stroke:#007bff
+----
+
+[#orchestration-modes]
+== Orchestration modes
+
+{short-project-name} selects how to orchestrate a request based on the number of available agents and on the configuration:
+
+[cols="1,2,3", options="header"]
+|===
+| Mode | When it is used | Behavior
+| *Single agent* | Only one agent is available, or the user selects a specific agent. | The request goes directly to that agent.
+| *Supervisor* | Two or more agents are available and multi-step planning is disabled. This is the default mode. | The supervisor routes the request to the most suitable agents, coordinates their results and returns a final response.
+| *Planner* | Two or more agents are available and multi-step planning is enabled. | The planner builds an explicit plan of tasks, runs each task with its assigned agent and combines the results into a final response.
+|===
+
+[#planner-mode]
+== Planner mode
+
+Planner mode replaces the supervisor's free-form routing with an explicit plan that the user can see and, optionally, approve before it runs. It suits complex requests that span several steps or several agents. Administrators enable it with the *Multi-Step Planning* settings or the `plan.enabled` and `planApproval.enabled` Helm values. Planner mode applies only to requests sent with the *Adaptive Agent(s) Selection* option. For more information, see xref:how-tos/how-to-admin.adoc#multi-step-planning[Configure multi-step planning].
+
+The planner processes a request in the following stages:
+
+. **Planning**: The planner's LLM splits the request into an ordered list of tasks. It assigns each task to exactly one agent, chosen from the agents available to the user based on their descriptions. If no agent is needed, for example for a greeting, the planner answers directly.
+. **Approval**: This stage runs only when plan approval is enabled. In this case, the planner shows a multi-step plan to the user and waits. The user can approve the plan, reject it or send feedback. Feedback produces a new plan, which the user reviews again.
+. **Execution**: The planner runs the tasks one after the other. Each task receives the results of the previous tasks as context. After each task, the LLM checks whether the agent completed the task, needs more information from the user or failed. When the agent needs more information, the plan pauses and the user's next message goes to that agent.
+. **Synthesis**: When all tasks are complete, the planner combines their results into a single answer.
+
+The planner also has the following behavior:
+
+* **Direct handoff**: A plan with a single task skips approval and synthesis. The planner forwards the request to the assigned agent and returns its answer as is, without showing a plan.
+* **Failure recovery**: When a task fails or the user cancels it, the plan stops and the remaining tasks do not run. There is no automatic retry. Instead, the user can retry the failed task, restart the entire plan or request more details about the failure. The user can also send new information to create a new plan.
+* **Human validation**: Confirmation prompts raised by an agent during a task reach the user in the same way as in supervisor mode.
+* **Progress streaming**: The planner streams the plan and the status of each task to the UI Extension, so the user can follow the execution.
+
+[mermaid]
+----
+graph LR
+    START((Request)) --> Plan[Planning]
+    Plan -->|multi-step plan, approval enabled| Approval[Approval]
+    Plan -->|single task or approval disabled| Execute[Execution]
+    Plan -->|direct reply| END((Response))
+    Approval -->|approved| Execute
+    Approval -->|feedback| Plan
+    Approval -->|rejected| END
+    Execute -->|pending tasks| Execute
+    Execute -->|all tasks completed| Synthesis[Synthesis]
+    Execute -->|single task completed| END
+    Execute -->|failed, canceled or waiting for user| END
+    Synthesis --> END
 ----
