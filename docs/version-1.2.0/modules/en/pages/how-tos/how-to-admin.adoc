@@ -2,7 +2,7 @@ include::partial$variables.adoc[]
 
 = How-tos for the Administrator of {project-name}
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: How-tos for the administrator of {project-name}.
 
@@ -852,10 +852,48 @@ If you are using Server-Sent Events (SSE), please switch to a streamable HTTP co
 **Note**: The server must support Streamable HTTP.
 | **Authentication Type** | Choose the authentication method used to reach your MCP server: **Rancher Authentication** (internal), **Basic Authentication**, **OAuth2 authentication**, **Custom Headers authentication**, or **None**. +
 See xref:how-tos/how-to-admin.adoc#mcp-oauth2[Configure OAuth2 authentication] and xref:how-tos/how-to-admin.adoc#mcp-custom-headers[Configure Custom Headers authentication] for details.
-| **Human Validation Tools** | Select specific tools that require explicit user confirmation before {short-project-name} executes them.
+| **Human Validation Tools** | Select specific tools that require explicit user confirmation before {short-project-name} executes them. +
+You can select any tool of your MCP server.
+Because external tools have no preview, the confirmation prompt shows the tool name and its arguments. +
+See xref:how-tos/how-to-admin.adoc#human-validation-tools[Human validation tools] for details.
 | **Guidelines** | Provide the system prompt (instructions) for the agent. +
 See xref:how-tos/how-to-admin.adoc#multi-agent[Multi-Agent Configuration] for examples.
 |===
+
+[#human-validation-tools]
+=== Human validation tools
+
+Human validation tools are tools that {short-project-name} runs only after the user confirms the action in the chat.
+For details on what the user sees, see xref:how-tos/how-to-user.adoc#user-confirmation[Confirming Actions].
+
+{short-project-name} requires confirmation for a tool in the following cases:
+
+* The tool is listed in the **Human Validation Tools** field of the agent or in the `humanValidationTools` field of its `AIAgentConfig`.
+This works for any tool, including tools of external MCP servers.
+* The MCP server marks the tool with `requiresHumanValidation: true` in the `_meta` field of the tool definition.
+{short-project-name} adds these tools automatically, so you don't need to list them in the agent configuration.
+
+The confirmation prompt depends on the tools that the MCP server provides:
+
+* For tools of the Rancher MCP server, {short-project-name} first calls the matching preview tool, named `<tool-name>Plan`.
+The confirmation prompt then describes the change, and it can include a YAML preview of the resource.
+* For tools without a preview tool, such as tools of external MCP servers, the confirmation prompt shows the tool name and its arguments.
+
+The built-in agents require confirmation for the following tools:
+
+.Built-in tools that require confirmation
+[cols="1,3", options="header"]
+|===
+| Agent | Tools
+
+| **Rancher**
+| `createKubernetesResource`, `patchKubernetesResource`, `createProject`, `createGlobalRole`, `createGlobalRoleBinding`, `createProjectRoleTemplateBinding`, `moveNamespace`, `deleteGlobalRole`, `deleteGlobalRoleBinding`, `updateProjectQuota`, `updateNamespaceQuota`
+
+| **Cluster Provisioning**
+| `createImportedCluster`, `scaleClusterNodePool`, `createK3kCluster`, `investigateFailedProvisioningPlanApplication`, `updateNodePoolAutoscaling`
+|===
+
+The Continuous Delivery agent has no tools that require confirmation.
 
 [#mcp-trust-custom-cert]
 == Bring your own MCP with custom certificates

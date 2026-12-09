@@ -2,7 +2,7 @@ include::partial$variables.adoc[]
 
 = Interacting with Liz (AI Assistant)
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: Learn how to use Liz, the AI assistant in {project-name}, to troubleshoot resources and manage workloads.
 
@@ -34,7 +34,31 @@ If you ask Liz or one of its specialized Agents to modify your environment (such
 
 image::confirmation.png[Confirmation dialog for environment modifications., width="50%", align="center"]
 
-You must click *Confirm* before any changes are applied to your system.
+You must click btn:[Confirm] before any changes are applied to your system.
+If you click btn:[Cancel], Liz doesn't run the tool and ends the current response.
+After you answer, the prompt shows the status *Confirmed* or *Canceled*.
+
+Liz doesn't show a confirmation prompt if the requested change is already in place.
+For example, if a user already has the requested project role, Liz reports that no changes are needed.
+
+The content of the confirmation prompt depends on the tool:
+
+* **Built-in tools:** For tools of the Rancher MCP server, the prompt describes the change.
+It shows the kind, name, namespace and cluster of the resource to create, or the values to change.
+If the *Show YAML* and *Show YAML Diff* UI tools are enabled, the prompt also shows btn:[View YAML] and btn:[View YAML Diff].
+btn:[View YAML] opens the YAML of the resource, and btn:[View YAML Diff] opens the difference between its current and desired state.
+For more information, see xref:/how-tos/how-to-admin.adoc#ui-tools[Managing UI Tools].
+* **External tools:** For tools of other MCP servers, such as the MCP server of a custom agent, the prompt shows the tool call.
+*Calling tool* shows the tool name, and *With args* shows the tool arguments in YAML format.
+Review the arguments before you confirm.
+* **Delete actions:** For tools that delete resources, the prompt names the resource to delete.
+For example: "I will delete the GlobalRole `my-role` in the `local` cluster."
+The prompt shows btn:[Delete] instead of btn:[Confirm].
+If the tool provides a warning, the prompt shows it in a warning banner.
+For example: "There is 1 user bound to the role(s) about to be deleted."
+
+Administrators define which tools require confirmation.
+For the list of built-in tools that require confirmation, see xref:/how-tos/how-to-admin.adoc#human-validation-tools[Human validation tools].
 
 [#managing-conversations]
 == Managing Conversations
