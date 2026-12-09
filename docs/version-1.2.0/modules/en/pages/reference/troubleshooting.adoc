@@ -2,10 +2,11 @@ include::partial$variables.adoc[]
 
 = Troubleshooting
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: Troubleshooting steps for {project-name}.
 
+[#quick-troubleshooting]
 == Quick troubleshooting
 
 The AI Assistant lives in the Local cluster in the `cattle-ai-agent-system`
@@ -27,6 +28,46 @@ To get logs from the ‘rancher-ai-mcp’ pod:
 ----
 kubectl logs -n cattle-ai-agent-system -l app=rancher-mcp-server
 ----
+
+[#guided-installation]
+== Troubleshooting the guided installation
+
+During the guided installation, the *Set up the AI Assistant* checklist in the chat shows the error of a failed step.
+For an overview of the guided installation, refer to xref:/quick-start.adoc#install-agent-ui[Install the agent and the MCP from the Rancher UI].
+
+Add the Rancher AI repository fails::
+The error reports that the Helm repository cannot be downloaded, cannot be found or requires credentials.
+Make sure that Rancher can reach `registry.suse.com`.
+Then click btn:[Retry] to restart the installation.
+
+Install the AI Agent fails::
+The error reports a failed Helm installation, or agent pods that cannot be scheduled or cannot start.
+Check the pods with the commands in <<quick-troubleshooting>>.
+If needed, click btn:[Edit Values] to fix the Helm values.
+Then click btn:[Retry Install].
+This button uninstalls the existing `rancher-ai-agent` release, if any, and installs the chart again.
+
+Configure the AI Assistant fails with `The LLM provider is not configured` or `The LLM model is not configured`::
+Click btn:[Configure AI Assistant] to open menu:Global Settings[AI Assistant].
+Select the LLM provider and the model, then click btn:[Apply].
+
+Apply Configurations fails::
+The redeployed agent does not become ready.
+Check the agent pods and logs, then click btn:[Retry] to redeploy the agent.
+
+A completed step fails again::
+Someone removed the cluster repository, the chart or a resource that the chart deploys.
+The related step fails with a message such as `The Helm repository rancher-ai has been removed`, and the next steps are reset.
+Retry the failed step to continue.
+
+After the installation, the chat shows `Configuration error, AI Provider not specified`::
+No LLM provider is configured for the agent.
+Click btn:[Configure AI Assistant] in the chat to open the settings page.
+Select the provider and the model, then click btn:[Apply].
+
+The chat shows `Rancher AI Agent pod not found`::
+The agent deployment is missing.
+Click btn:[View Deployments] in the chat to check the deployments in the local cluster.
 
 == Enable debug log
 

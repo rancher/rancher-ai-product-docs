@@ -3,13 +3,14 @@ include::partial$variables.adoc[]
 * Release Notes
 ** xref:release-notes/version-1.2.0.adoc[v1.2.0]
 * xref:introduction.adoc[Introduction]
-* xref:quick-start.adoc[Quickstart]
+* xref:quick-start.adoc[Quick start]
 * Explanations and concepts
 ** xref:explanations/architecture.adoc[Architecture]
 ** xref:explanations/models.adoc[LLM Models]
 ** xref:explanations/shared-data.adoc[Data usage]
 * How-tos
 ** xref:how-tos/how-to-admin.adoc[Administrator how-tos]
+*** xref:how-tos/how-to-admin.adoc#install-helm[Install using Helm]
 *** xref:how-tos/how-to-admin.adoc#ollama[Configure Ollama]
 *** xref:how-tos/how-to-admin.adoc#openai[Configure OpenAI]
 *** xref:how-tos/how-to-admin.adoc#gemini[Configure Gemini]

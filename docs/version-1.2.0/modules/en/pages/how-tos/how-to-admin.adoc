@@ -6,6 +6,53 @@ include::partial$variables.adoc[]
 :page-revdate: {revdate}
 :description: How-tos for the administrator of {project-name}.
 
+[#install-helm]
+== Install {short-project-name} using Helm
+
+You can install the agent and the MCP with the Helm CLI instead of the guided installation in the Rancher UI.
+For the guided installation, refer to xref:quick-start.adoc[Quick start].
+
+=== Prerequisites
+
+* https://helm.sh/docs/[Helm] installed
+* SUSE Rancher Prime or Rancher Manager 2.13 or later
+* The rights to deploy CRDs (`cluster-admin`) on the Rancher local cluster
+* An LLM provider that meets the xref:quick-start.adoc#technical-requirements[technical requirements]
+
+=== Install the agent and the MCP on the local cluster
+
+. Create a `values.yaml` file with the settings of your LLM provider.
+For example, for Ollama:
++
+[source,yaml]
+----
+ollamaLlmModel: "gpt-oss:20b"
+ollamaUrl: "http://ollama:11434"
+activeLlm: "ollama"
+----
++
+For other LLM providers, refer to the provider sections on this page.
+For all available settings, refer to the https://github.com/rancher/rancher-ai-agent/blob/main/chart/agent/values.yaml[chart's default `values.yaml`].
++
+The chart defaults set `plan.enabled` and `planApproval.enabled` to `false`.
+The guided installation in the Rancher UI sets both values to `true`.
++
+[NOTE]
+====
+You can change the provider and its settings later in menu:Global Settings[AI Assistant].
+====
+. Install the `rancher-ai-agent` chart:
++
+[source,bash,subs="attributes+"]
+----
+helm install rancher-ai-agent \
+  --namespace cattle-ai-agent-system \
+  --create-namespace \
+  --values values.yaml {oci-reg}
+----
+. Install the UI extension.
+For the procedure, refer to xref:quick-start.adoc#install-ui-extension[Install the UI extension].
+
 [#upgrading-liz]
 == Upgrading Liz
 
