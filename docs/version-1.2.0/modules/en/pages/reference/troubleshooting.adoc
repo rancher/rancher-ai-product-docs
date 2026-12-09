@@ -2,7 +2,7 @@ include::partial$variables.adoc[]
 
 = Troubleshooting
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: Troubleshooting steps for {project-name}.
 
@@ -85,3 +85,41 @@ Update the chart:
 ----
 helm upgrade -n cattle-ai-agent-system -f values.yaml rancher-ai-agent {oci-reg}
 ----
+
+[#no-agents-available]
+== No AI agents are available for your role
+
+The chat displays the following error message:
+
+----
+No AI agents are available for your role. If you believe this is an error, contact your administrator.
+----
+
+This message means that the user cannot access any enabled agent.
+To resolve the issue, make sure that the following conditions are true:
+
+* The user or a group of the user has the **{short-project-name} (Rancher AI Assistant) User** role or a custom Global Role with access to agents.
+* If the user has a custom Global Role that lists agents in `resourceNames`, the list includes the names of enabled agents.
+Custom agents that you add later are not included automatically.
+* The agents that the user can access are enabled.
+
+For more information, see xref:how-tos/how-to-admin.adoc#rbac-restrict-agents[Restrict access to specific agents].
+
+If {short-project-name} cannot use Rancher to verify the permissions of the user, the user cannot access any agent.
+In this case, the chat displays one of the following messages instead:
+
+* The following message means that {short-project-name} cannot get the list of accessible agents from Rancher:
++
+----
+Unable to verify your permissions with Rancher right now. Please try again shortly or contact your administrator.
+----
++
+Check the `rancher-ai-agent` logs for `RBAC resolution failed` errors.
+Make sure that the agent can connect to the Rancher server URL.
+* The following message means that the request does not include a valid Rancher session:
++
+----
+Unable to determine your identity from the Rancher session. Please sign in to Rancher again and retry.
+----
++
+Sign in to Rancher again.

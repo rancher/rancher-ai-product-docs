@@ -1045,7 +1045,22 @@ To limit a user to specific agents, create a new **Global Role**:
 
 Access granted to a user and to their groups is combined. Administrators see all agents.
 
-To let all users see all agents, set `aiAgent.rbac.enabled` to `false` in your `values.yaml`.
+A role that lists agents in `resourceNames` grants access only to those agents.
+When you add a custom agent, users with a restricted role do not see it until you add its name to `resourceNames`.
+The agent name is the `metadata.name` of its `AIAgentConfig`.
+
+If a user cannot access any agent, the chat displays the following message:
+
+----
+No AI agents are available for your role. If you believe this is an error, contact your administrator.
+----
+
+For more information, see xref:reference/troubleshooting.adoc#no-agents-available[No AI agents are available for your role].
+
+If {short-project-name} cannot use Rancher to verify the permissions of a user, the user cannot access any agent.
+
+Agent access control is enabled by default (`aiAgent.rbac.enabled: true`).
+To let all users with access to {short-project-name} see all agents, set `aiAgent.rbac.enabled` to `false` in your `values.yaml`.
 
 [#mcp-read-only]
 == Rancher MCP read-only mode
