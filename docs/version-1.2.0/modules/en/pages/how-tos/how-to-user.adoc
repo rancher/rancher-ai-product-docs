@@ -49,6 +49,88 @@ image:conversation.png[New Chat button, width="50%"]
 
 image:download.png[Download button, width="50%"]
 
+[#rename-conversation]
+=== Renaming a conversation
+
+The history panel lists your previous conversations. To find a conversation more easily, give it a descriptive name.
+
+. To open the history panel, click the *☰* menu icon next to the {short-project-name} title in the chat panel header.
+. Under *Previous Chats*, hover over the conversation that you want to rename.
+. Click the *⋮* icon next to the conversation name and select *Rename Chat*.
++
+image::chat-rename-menu.png[History panel with the Rename Chat and Delete Chat menu of a conversation., width="40%", align="center"]
+. Enter the new name. The name can contain up to 64 characters.
+. To save the name, press kbd:[Enter] or click outside the field. To discard the change, press kbd:[Esc].
+
+{short-project-name} removes leading and trailing spaces from the name. If the new name is empty or unchanged, the conversation keeps its previous name.
+
+The same menu also contains *Delete Chat*, which deletes the conversation after you confirm. You cannot undo the deletion.
+
+[#stop-response]
+=== Stopping a response
+
+While {short-project-name} is responding, the btn:[Send] button in the prompt field changes to a btn:[Stop] button. You can type your next prompt, but you cannot send it until the current response is complete or stopped.
+
+image::chat-stop-button.png[Prompt field with the Stop button displayed while a response is in progress., width="50%", align="center"]
+
+To stop a response, click btn:[Stop]. {short-project-name} cancels the current request immediately, including any work delegated to specialized agents. The chat then displays the message `You stopped the previous response.`
+
+The stopped request and the partial answer received before you stopped it remain in the conversation history.
+
+[#token-usage]
+== Viewing token usage
+
+{short-project-name} tracks the number of LLM tokens consumed by each conversation. The total appears below the prompt field, for example, `Tokens used: 1.2K in total`.
+
+To view the details, click the token count. The *Overall Usage* pop-up displays the following information:
+
+* *Overall Usage*: The number of *Input*, *Output* and *Total* tokens for the conversation.
+* *By Agent*: The total tokens consumed by each agent that handled requests in the conversation.
+* *By Source*: The total tokens consumed by each type of LLM call. The sources are `agent` for agent responses, `ui-tools` for UI tool selection, `summarization` for conversation summaries and `planner` for multi-step planning.
+
+The token usage is stored with the conversation and is deleted when you delete the conversation.
+
+Some LLM providers do not report token usage. In this case, {short-project-name} displays one of the following indicators:
+
+* *Token usage not available*: The AI agent or the LLM model does not provide usage data. To see the reason, hover over the warning icon.
+* A warning icon next to the token count: Only some LLM calls reported usage data, so the total might be incomplete.
+
+[#chat-preferences]
+== Setting chat preferences
+
+You can adjust the behavior of the chat panel from the chat menu, which is the *⋮* icon in the header of the chat panel. These preferences apply to your user only and are stored in the local storage of your browser. If you use another browser or clear the browser data, the default values apply.
+
+image::chat-menu.png[Chat menu with the Turn Auto-Scroll OFF option., width="50%", align="center"]
+
+[#auto-scroll]
+=== Turning auto-scroll on or off
+
+By default, the chat panel automatically scrolls to the bottom when new messages arrive.
+
+To change this behavior, open the chat menu and select *Turn Auto-Scroll OFF*. {short-project-name} confirms the change with a message in the chat. When auto-scroll is off, the chat panel stops scrolling as soon as your latest prompt and the beginning of the response fill the view. You can then read the response from the beginning. A scroll button appears so that you can jump to the latest message.
+
+To restore the default behavior, select *Turn Auto-Scroll ON*.
+
+[#notifications]
+=== Receiving notifications
+
+If the chat panel is closed when {short-project-name} finishes a response or needs your input, the {short-project-name} icon in the Rancher header displays an indicator. The indicator disappears when you open the chat panel.
+
+You can also receive desktop notifications from your operating system when a response is ready and the Rancher page is not in focus. For example, you receive a notification when you work in another browser tab or application.
+
+To enable desktop notifications:
+
+. Open the chat menu and select *Enable Desktop Notifications*.
+. When your browser asks for permission, allow notifications for the Rancher site.
++
+If you dismiss the browser prompt, the chat later displays a `Desktop Notifications are ON` message. To display the browser prompt again, click *Allow Notifications* in this message. To disable desktop notifications instead, click *Turn them off*.
+
+Desktop notifications use the title `Rancher AI Assistant` and summarize the event, for example, `You have unread messages` or `Waiting for your confirmation`. To return to the Rancher page and open the chat panel, click the notification.
+
+If your browser blocks notifications for the Rancher site, a warning icon appears next to the option in the chat menu. To receive desktop notifications, allow notifications in the site settings of your browser.
+
+To stop desktop notifications, open the chat menu and select *Disable Desktop Notifications*.
+
 [#manual-agent-selection]
 == Switching Agents
 By default, Liz uses "Smart Routing" to send your request to the best specialized agent (e.g., a Security Agent for vulnerabilities). 
