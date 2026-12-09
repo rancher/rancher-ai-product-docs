@@ -11,3 +11,6 @@ nav:
 - modules/ja/nav.adoc
 - modules/pt/nav.adoc
 - modules/zh/nav.adoc
+asciidoc:
+  attributes:
+    experimental: ''
