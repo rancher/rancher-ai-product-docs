@@ -248,6 +248,38 @@ Restart the rancher-ai-agent:
 kubectl rollout restart deployment -n cattle-ai-agent-system rancher-ai-agent
 ----
 
+=== Configure a custom Bedrock endpoint
+
+Your environment might not have direct internet access to the default AWS Bedrock service endpoint.
+For example, you might use an AWS PrivateLink virtual private cloud (VPC) endpoint, a proxy or a non-standard regional endpoint.
+In this case, you can point the agent at a custom Bedrock URL.
+You configure the custom endpoint through the Helm chart only.
+The menu:Global Settings[AI Assistant] tab doesn't have a field for it.
+To configure the custom endpoint, add a `url` field under `awsBedrock` in the Helm values:
+
+[source,yaml]
+----
+bedrockLlmModel: "global.anthropic.claude-opus-4-5-20251101-v1:0"
+activeLlm: "bedrock"
+awsBedrock:
+  bearerToken: "xxxxxxxx"
+  region: "us-east-1"
+  url: "https://vpce-xxxxxxxx.bedrock-runtime.us-east-1.vpce.amazonaws.com"
+----
+
+Update the chart:
+
+[source,bash,subs="attributes+"]
+----
+helm upgrade --install --namespace cattle-ai-agent-system --create-namespace -f values.yaml rancher-ai-agent {oci-reg}
+----
+
+Restart the `rancher-ai-agent`:
+[source,bash,subs="attributes+"]
+----
+kubectl rollout restart deployment -n cattle-ai-agent-system rancher-ai-agent
+----
+
 [#generic-provider]
 == Configure a Generic (OpenAI-compatible) provider
 
@@ -287,26 +319,6 @@ activeLlm: "generic-openai"
 ----
 
 Update the chart:
-=== Configure a custom Bedrock endpoint
-
-If your environment doesn't have direct internet access to the default AWS
-Bedrock service endpoint (for example when using an AWS PrivateLink VPC
-endpoint, a proxy, or a non-standard regional endpoint), you can point the
-agent at a custom Bedrock URL by adding a `url` field under `awsBedrock` in
-the helm values:
-
-[source,yaml]
-----
-bedrockLlmModel: "global.anthropic.claude-opus-4-5-20251101-v1:0"
-activeLlm: "bedrock"
-awsBedrock:
-  bearerToken: "xxxxxxxx"
-  region: "us-east-1"
-  url: "https://vpce-xxxxxxxx.bedrock-runtime.us-east-1.vpce.amazonaws.com"
-----
-
-Update the chart:
-
 [source,bash,subs="attributes+"]
 ----
 helm upgrade --install --namespace cattle-ai-agent-system --create-namespace -f values.yaml rancher-ai-agent {oci-reg}
@@ -318,9 +330,56 @@ Restart the rancher-ai-agent:
 kubectl rollout restart deployment -n cattle-ai-agent-system rancher-ai-agent
 ----
 
-NOTE: The custom endpoint URL can currently only be set through the helm
-chart. It isn't exposed as a field in the ‘Global Settings’ -> ‘AI Assistant’
-UI form.
+[#openai-custom-ca]
+=== Trust a custom CA for the provider endpoint
+
+Your OpenAI-compatible endpoint might use a certificate signed by a private or self-signed certificate authority (CA).
+Examples are a self-hosted inference server or a TLS-inspecting proxy.
+In this case, requests fail with a `CERTIFICATE_VERIFY_FAILED` error.
+To fix this error, store the CA certificate in a secret and reference it from the Helm values.
+The agent trusts this CA in addition to the system CAs.
+You configure the custom CA through the Helm chart only.
+The menu:Global Settings[AI Assistant] tab doesn't have a field for it.
+
+. Create a secret in the `cattle-ai-agent-system` namespace of the `local` cluster.
+The secret contains the PEM-encoded CA certificate:
++
+[source,bash]
+----
+kubectl create secret generic openai-ca \
+  --namespace cattle-ai-agent-system \
+  --from-file=ca.crt=my-ca.crt
+----
+. Add the `openaiCaSecret` section to the Helm values in your `values.yaml`.
+The `key` field is the secret key that holds the CA certificate.
+It defaults to `ca.crt`.
++
+[source,yaml]
+----
+openaiCaSecret:
+  name: "openai-ca"
+  key: "ca.crt"
+----
+. Update the chart:
++
+[source,bash,subs="attributes+"]
+----
+helm upgrade --install --namespace cattle-ai-agent-system --create-namespace \
+  --values values.yaml rancher-ai-agent {oci-reg}
+----
+. Restart the `rancher-ai-agent`:
++
+[source,bash]
+----
+kubectl rollout restart deployment --namespace cattle-ai-agent-system \
+  rancher-ai-agent
+----
+
+The agent loads the CA certificate once and keeps it in memory.
+If you update the secret later, restart the `rancher-ai-agent` to load the new certificate.
+
+The agent might fail to read the secret, or the secret might not contain the configured key.
+In both cases, the agent logs the error `Failed to load OpenAI CA cert from secret` and only trusts the system CAs.
 
 [#multi-agent]
 == Multi Agent configuration
