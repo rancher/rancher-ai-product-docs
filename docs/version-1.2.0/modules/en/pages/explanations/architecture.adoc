@@ -57,7 +57,7 @@ is responsible for:
 == How It Works (The Flow)
 
 1. **User Request**: The user submits a query through the UI Extension.
-2. **Supervisor Routing**: {short-project-name} identifies the intent and routes the query, along with the UI context, to the specialized Agent (for example, the Continuous Delivery Agent).
+2. **Supervisor Routing**: When the user selects *Adaptive Agent(s) Selection* in the chat, {short-project-name} identifies the intent of the query. {short-project-name} then routes the query, along with the UI context, to the specialized Agent, for example, the Continuous Delivery Agent. If the user selects a specific agent, the query goes directly to that agent.
 3. **LLM Reasoning**: The specialized Agent's LLM interprets the request, reasons about the problem, and proposes an action plan.
 4. **Agent Acting**: If the plan requires external operations, the agent calls the appropriate MCP Server tools using the user's secure token.
 5. **Response Formulation**: The LLM takes the tool outputs and crafts a coherent, human-readable response.
