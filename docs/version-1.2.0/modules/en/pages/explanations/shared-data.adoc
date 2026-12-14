@@ -2,7 +2,7 @@ include::partial$variables.adoc[]
 
 = Shared Data and Context
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-04
+:revdate: 2026-12-08
 :page-revdate: {revdate}
 :description: How {project-name} manages context and secure data collection from Rancher and downstream clusters.
 
@@ -38,6 +38,12 @@ The following list of actions defines the data collected from the Rancher Manage
 
 | **Continuous Delivery & GitOps**
 | `listGitRepos`, `getGitRepo`, `analyzeFleetResources`
+
+| **Provisioning Plan Diagnostics**
+| `investigateFailedProvisioningPlanApplication`
+
+| **Capacity, Snapshots & Autoscaling**
+| `getClusterResourceUsage`, `listClusterSnapshots`, `getClusterAutoscaling`
 |===
 
 These actions fetch data from the environment and share the result with the LLM. 
@@ -46,6 +52,16 @@ These actions fetch data from the environment and share the result with the LLM.
 * Secrets and API keys
 * Usernames and groups
 * IP addresses and network configurations
+
+=== Node logs and machine plan data
+
+To diagnose a failed provisioning plan, the `investigateFailedProvisioningPlanApplication` tool runs a short-lived job on the failing node of the downstream cluster. The following data is shared with the LLM:
+
+* Excerpts of the `rancher-system-agent` journal of the node, with the output of the plan instructions. These logs can include host names, IP addresses, file paths and command output.
+* The status of the `rancher-system-agent` service.
+* Selected fields of the machine plan secret: checksums, failure count, maximum number of failures, plan revision, plan state, last apply time and probe statuses. The plan itself isn't shared.
+
+{short-project-name} asks the user to confirm before it runs this tool. For more information, see xref:how-tos/how-to-user.adoc#plan-failure-diagnostics[Diagnosing failed provisioning plans].
 
 == Handling Sensitive Information
 
