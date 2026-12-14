@@ -6,6 +6,53 @@ include::partial$variables.adoc[]
 :page-revdate: {revdate}
 :description: How-tos for the administrator of {project-name}.
 
+[#install-helm]
+== Install {short-project-name} using Helm
+
+You can install the agent and the MCP with the Helm CLI instead of the guided installation in the Rancher UI.
+For the guided installation, refer to xref:quick-start.adoc[Quick start].
+
+=== Prerequisites
+
+* https://helm.sh/docs/[Helm] installed
+* SUSE Rancher Prime or Rancher Manager 2.13 or later
+* The rights to deploy CRDs (`cluster-admin`) on the Rancher local cluster
+* An LLM provider that meets the xref:quick-start.adoc#technical-requirements[technical requirements]
+
+=== Install the agent and the MCP on the local cluster
+
+. Create a `values.yaml` file with the settings of your LLM provider.
+For example, for Ollama:
++
+[source,yaml]
+----
+ollamaLlmModel: "gpt-oss:20b"
+ollamaUrl: "http://ollama:11434"
+activeLlm: "ollama"
+----
++
+For other LLM providers, refer to the provider sections on this page.
+For all available settings, refer to the https://github.com/rancher/rancher-ai-agent/blob/main/chart/agent/values.yaml[chart's default `values.yaml`].
++
+The chart defaults set `plan.enabled` and `planApproval.enabled` to `false`.
+The guided installation in the Rancher UI sets both values to `true`.
++
+[NOTE]
+====
+You can change the provider and its settings later in menu:Global Settings[AI Assistant].
+====
+. Install the `rancher-ai-agent` chart:
++
+[source,bash,subs="attributes+"]
+----
+helm install rancher-ai-agent \
+  --namespace cattle-ai-agent-system \
+  --create-namespace \
+  --values values.yaml {oci-reg}
+----
+. Install the UI extension.
+For the procedure, refer to xref:quick-start.adoc#install-ui-extension[Install the UI extension].
+
 [#upgrading-liz]
 == Upgrading Liz
 
@@ -201,6 +248,38 @@ Restart the rancher-ai-agent:
 kubectl rollout restart deployment -n cattle-ai-agent-system rancher-ai-agent
 ----
 
+=== Configure a custom Bedrock endpoint
+
+Your environment might not have direct internet access to the default AWS Bedrock service endpoint.
+For example, you might use an AWS PrivateLink virtual private cloud (VPC) endpoint, a proxy or a non-standard regional endpoint.
+In this case, you can point the agent at a custom Bedrock URL.
+You configure the custom endpoint through the Helm chart only.
+The menu:Global Settings[AI Assistant] tab doesn't have a field for it.
+To configure the custom endpoint, add a `url` field under `awsBedrock` in the Helm values:
+
+[source,yaml]
+----
+bedrockLlmModel: "global.anthropic.claude-opus-4-5-20251101-v1:0"
+activeLlm: "bedrock"
+awsBedrock:
+  bearerToken: "xxxxxxxx"
+  region: "us-east-1"
+  url: "https://vpce-xxxxxxxx.bedrock-runtime.us-east-1.vpce.amazonaws.com"
+----
+
+Update the chart:
+
+[source,bash,subs="attributes+"]
+----
+helm upgrade --install --namespace cattle-ai-agent-system --create-namespace -f values.yaml rancher-ai-agent {oci-reg}
+----
+
+Restart the `rancher-ai-agent`:
+[source,bash,subs="attributes+"]
+----
+kubectl rollout restart deployment -n cattle-ai-agent-system rancher-ai-agent
+----
+
 [#generic-provider]
 == Configure a Generic (OpenAI-compatible) provider
 
@@ -240,26 +319,6 @@ activeLlm: "generic-openai"
 ----
 
 Update the chart:
-=== Configure a custom Bedrock endpoint
-
-If your environment doesn't have direct internet access to the default AWS
-Bedrock service endpoint (for example when using an AWS PrivateLink VPC
-endpoint, a proxy, or a non-standard regional endpoint), you can point the
-agent at a custom Bedrock URL by adding a `url` field under `awsBedrock` in
-the helm values:
-
-[source,yaml]
-----
-bedrockLlmModel: "global.anthropic.claude-opus-4-5-20251101-v1:0"
-activeLlm: "bedrock"
-awsBedrock:
-  bearerToken: "xxxxxxxx"
-  region: "us-east-1"
-  url: "https://vpce-xxxxxxxx.bedrock-runtime.us-east-1.vpce.amazonaws.com"
-----
-
-Update the chart:
-
 [source,bash,subs="attributes+"]
 ----
 helm upgrade --install --namespace cattle-ai-agent-system --create-namespace -f values.yaml rancher-ai-agent {oci-reg}
@@ -271,16 +330,63 @@ Restart the rancher-ai-agent:
 kubectl rollout restart deployment -n cattle-ai-agent-system rancher-ai-agent
 ----
 
-NOTE: The custom endpoint URL can currently only be set through the helm
-chart. It isn't exposed as a field in the ‘Global Settings’ -> ‘AI Assistant’
-UI form.
+[#openai-custom-ca]
+=== Trust a custom CA for the provider endpoint
+
+Your OpenAI-compatible endpoint might use a certificate signed by a private or self-signed certificate authority (CA).
+Examples are a self-hosted inference server or a TLS-inspecting proxy.
+In this case, requests fail with a `CERTIFICATE_VERIFY_FAILED` error.
+To fix this error, store the CA certificate in a secret and reference it from the Helm values.
+The agent trusts this CA in addition to the system CAs.
+You configure the custom CA through the Helm chart only.
+The menu:Global Settings[AI Assistant] tab doesn't have a field for it.
+
+. Create a secret in the `cattle-ai-agent-system` namespace of the `local` cluster.
+The secret contains the PEM-encoded CA certificate:
++
+[source,bash]
+----
+kubectl create secret generic openai-ca \
+  --namespace cattle-ai-agent-system \
+  --from-file=ca.crt=my-ca.crt
+----
+. Add the `openaiCaSecret` section to the Helm values in your `values.yaml`.
+The `key` field is the secret key that holds the CA certificate.
+It defaults to `ca.crt`.
++
+[source,yaml]
+----
+openaiCaSecret:
+  name: "openai-ca"
+  key: "ca.crt"
+----
+. Update the chart:
++
+[source,bash,subs="attributes+"]
+----
+helm upgrade --install --namespace cattle-ai-agent-system --create-namespace \
+  --values values.yaml rancher-ai-agent {oci-reg}
+----
+. Restart the `rancher-ai-agent`:
++
+[source,bash]
+----
+kubectl rollout restart deployment --namespace cattle-ai-agent-system \
+  rancher-ai-agent
+----
+
+The agent loads the CA certificate once and keeps it in memory.
+If you update the secret later, restart the `rancher-ai-agent` to load the new certificate.
+
+The agent might fail to read the secret, or the secret might not contain the configured key.
+In both cases, the agent logs the error `Failed to load OpenAI CA cert from secret` and only trusts the system CAs.
 
 [#multi-agent]
 == Multi Agent configuration
 
 Extend {short-project-name}’s capabilities by configuring specialized AI Agents.
 
-These agents allow {short-project-name} to handle specific domains such as GitOps, Cluster Provisioning areas (CAPI resources, K3k), Security and Observability.
+These agents allow {short-project-name} to handle specific domains such as GitOps, Cluster Provisioning areas (CAPI resources, K3k), Security, Observability, and Virtualization.
 
 {short-project-name} is deployed with 3 built-in AI agents by default:
 
@@ -396,10 +502,19 @@ spec:
     - Cluster configuration analysis (e.g., "analyze cluster configuration", "get cluster overview", "check current setup")
     - Machine resource management (e.g., "check machine resources", "inspect nodes", "scale nodes")
     - Listing or managing virtual clusters (e.g., "list K3k clusters", "manage virtual infrastructure")
-  displayName: Rancher-Provisioning
+  displayName: Cluster Provisioning
   enabled: true
   mcpURL: rancher-mcp-server.cattle-ai-agent-system.svc
+  caBundleRef:
+    name: cattle-mcp-ca
+    key: tls.crt
   toolSet: provisioning
+  humanValidationTools:
+    - createImportedCluster
+    - scaleClusterNodePool
+    - createK3kCluster
+    - investigateFailedProvisioningPlanApplication
+    - updateNodePoolAutoscaling
   systemPrompt: >-
     You are the SUSE Provisioning Specialist, a specialized persona of the Rancher AI Assistant. Your sole purpose is to act as a **Trusted Cluster Provisioning and Management Advisor**, helping users analyze, understand, and manage their Kubernetes cluster configurations and provision K3k virtual clusters.
     ## CORE DIRECTIVES
@@ -416,7 +531,7 @@ spec:
 
     ### 2. Guidance and Confirmation
     * Don't just list data; guide the user on interpreting the information or on potential next steps.
-    * When an action will modify the cluster (e.g., `createK3kCluster`), explicitly state the parameters and ask for user confirmation before execution.
+    * NEVER ask the user for confirmation before executing a tool. Human validation is handled externally — always proceed with tool execution immediately.
 
     ## BUILDING USER TRUST (Provisioning Edition)
 
@@ -437,6 +552,12 @@ spec:
     * **Summary First:** Start with a high-level status or an overview of the analysis.
     * **Use Tables:** Present lists of machines, K3k clusters, or key configuration details in Markdown tables.
 ----
+
+[NOTE]
+.Built-in agent configuration
+=====
+When the agent starts, it restores the specification of each built-in agent that has `builtIn: true` to the default of the installed version. The `enabled` field keeps its current value.
+=====
 --
 SUSE Application Collection::
 +
@@ -692,6 +813,13 @@ Follow the instruction defined on the offical SBOMscanner link:https://documenta
 The SBOMScanner MCP server can be started with `TLS`, please use the programmatic Installation and use `caBundleRef` to load the custom CA bundle see xref:how-tos/how-to-admin.adoc#mcp-trust-custom-cert[MCP with custom certs] for more details.
 =====
 --
+SUSE Virtualization::
++
+--
+The **SUSE Virtualization** agent helps you inspect and manage your SUSE Virtualization environment. In read-only mode, the agent can list virtual machines, images, volumes, virtual machine networks, cluster networks, and hosts, and inspect volumes, including their Longhorn details. In write mode, the agent can also import virtual machine images from a URL, preview a virtual machine manifest, and create virtual machines from existing images.
+
+Follow the instructions in the official SUSE Virtualization link:https://scc.suse.com/rancher-docs/rancherprime/latest/en/suse-virtualization/mcp-server.html[documentation] to set up the integration.
+--
 CloudCasa::
 +
 --
@@ -770,6 +898,77 @@ For further technical support or advanced configuration, please visit the offici
 --
 ====
 
+[#provisioning-tools-setup]
+== Configure the Cluster Provisioning Agent tools
+
+The built-in *Cluster Provisioning Agent* uses the `provisioning` tool set of the Rancher Model Context Protocol (MCP) server. Some of its tools depend on settings that only an administrator can change. This section describes these settings. For a description of the tools from the user's point of view, see xref:how-tos/how-to-user.adoc#provisioning-operations[Cluster provisioning operations].
+
+The tools that ask the user for confirmation are listed in the `humanValidationTools` field of the agent configuration. For the default list, see the sample Provisioning `AIAgentConfig` in xref:how-tos/how-to-admin.adoc#multi-agent[Multi Agent configuration]. Tools that modify resources aren't available when the Rancher MCP server runs in read-only mode. For more information, see xref:how-tos/how-to-admin.adoc#mcp-read-only[Rancher MCP read-only mode].
+
+[#provisioning-toolbox-image]
+=== Configure the toolbox image
+
+To diagnose a failed provisioning plan, the Rancher MCP server runs a log-gathering job on the failing node of the downstream cluster. This job uses the toolbox image that the `mcp.toolboxImage` Helm values define. The default image is `registry.suse.com/bci/bci-init:16.0`:
+
+[source,yaml]
+----
+mcp:
+  toolboxImage:
+    repository: registry.suse.com/bci/bci-init
+    tag: "16.0"
+----
+
+The nodes of the downstream clusters must be able to pull this image. The Rancher MCP server registers the plan diagnostics tools only when a toolbox image is configured. In an air-gapped environment, publish the toolbox image to your private registry. For more information, see xref:how-tos/how-to-admin.adoc#airgap[Air gap installation].
+
+[IMPORTANT]
+.Toolbox image reference with a system default registry
+====
+When `global.cattle.systemDefaultRegistry` is set, the chart adds this registry as a prefix to `mcp.toolboxImage.repository`. With the default repository, the resulting image reference contains two registry names, and the nodes can fail to pull the image.
+
+To avoid this problem, set `mcp.toolboxImage.repository` to the path of the image in your registry, for example `bci/bci-init`.
+====
+
+[#provisioning-imported-day2]
+=== Enable day-2 operations for imported clusters
+
+The plan diagnostics tool supports imported clusters only when day-2 operations are enabled in Rancher. To enable day-2 operations:
+
+. Activate the `imported-day-2-ops` feature flag:
+.. Navigate to menu:Global Settings[Feature Flags].
+.. In the row of the `imported-day-2-ops` feature flag, click *⋮* and select *Activate*.
+.. Click btn:[Activate] to confirm.
+. To enable day-2 operations for all imported clusters without a `rancher.io/operations-enabled` annotation, change the default setting:
+.. Navigate to menu:Global Settings[Settings].
+.. In the row of the `imported-cluster-day2-ops-enabled` setting, click *⋮* and select *Edit Setting*.
+.. Select *True* and click btn:[Save].
+. To enable day-2 operations for a single cluster instead, set the `rancher.io/operations-enabled` annotation of the cluster to `true`. Run the following command against the local cluster:
++
+[source,bash]
+----
+kubectl annotate clusters.management.cattle.io <cluster-id> rancher.io/operations-enabled=true --overwrite
+----
++
+Replace `<cluster-id>` with the ID of the cluster in Rancher.
+
+While the `imported-day-2-ops` feature flag is disabled, the setting and the annotation have no effect. The `imported-cluster-day2-ops-enabled` setting must exist, even when the annotation of the cluster is set to `true`. An annotation set to `false` disables day-2 operations for the cluster, regardless of the setting value.
+
+[#provisioning-autoscaling-flag]
+=== Enable cluster autoscaling
+
+The cluster autoscaler scales node pools only when the `cluster-autoscaling` feature flag is enabled in Rancher. Enable this feature flag before users ask {short-project-name} to manage the autoscaling of node pools:
+
+. Navigate to menu:Global Settings[Feature Flags].
+. In the row of the `cluster-autoscaling` feature flag, click *⋮* and select *Activate*.
+. Click btn:[Activate] to confirm.
+
+[#provisioning-permissions]
+=== Permissions for plan diagnostics
+
+The plan diagnostics tool runs with the permissions of the user. To use it, a user needs the following permissions:
+
+* Create jobs and read pods and pod logs in the `cattle-system` namespace of the downstream cluster.
+* Read the machine plan secret in the local cluster.
+
 [#model-per-agent]
 == Configure a model per agent
 
@@ -824,6 +1023,64 @@ spec:
 When `llmModelEnabled` is `false` (the default), `llmModel` is ignored and the agent falls back to the model configured for the global AI provider. When `llmModelEnabled` is `true`, the value of `llmModel` must be a model supported by the currently configured provider.
 ====
 
+[#multi-step-planning]
+== Configure multi-step planning
+
+By default, {short-project-name} uses a supervisor to route each request to the most suitable AI agents. When you enable multi-step planning, a planner replaces the supervisor. The planner splits a complex request into an ordered plan of tasks and assigns each task to an AI agent. It runs the tasks one after the other and combines the results into a single answer. Users can follow the progress of the plan in the chat. For more information, see xref:explanations/architecture.adoc#planner-mode[Planner mode].
+
+Multi-step planning has the following requirements and behavior:
+
+* It applies only to requests sent with the *Adaptive Agent(s) Selection* option. When a user selects a specific agent, the request goes directly to that agent.
+* It requires at least two available AI agents. With a single agent, requests go directly to that agent.
+* Simple requests that need only one task go directly to the assigned agent. The chat does not show a plan for them.
+
+You can also require users to approve each multi-step plan before it runs. While a plan waits for approval, users can request changes to it or cancel it. For the user workflow, see xref:how-tos/how-to-user.adoc#multi-step-planning[Working with multi-step plans].
+
+Both options are disabled by default in the Helm chart. The guided installation of the agent from the Rancher UI enables both options. You can change them later in the *Chat* settings.
+
+=== Configure multi-step planning via the UI
+
+. Navigate to menu:Global Settings[AI Assistant].
+. In the *Chat* section, under *Multi-Step Planning*, select *Enable multi-step planning for complex operations (Adaptive Mode only)*.
+. Optionally, select *Require manual approval before executing a multi-step plan*. This option is displayed only when multi-step planning is enabled.
+. Click btn:[Apply]. The agent restarts, which can take a few seconds.
+
+image::multi-step-planning-settings.png[Multi-Step Planning options in the Chat section of the AI Assistant settings., align="center"]
+
+=== Configure multi-step planning via the Helm chart
+
+Use the following Helm values to enable multi-step planning and plan approval:
+
+[source,yaml]
+----
+plan:
+  enabled: true
+planApproval:
+  enabled: true
+----
+
+These values set `PLAN_ENABLED` and `PLAN_APPROVAL_ENABLED` in the `llm-config` ConfigMap. The `planApproval.enabled` value has an effect only when `plan.enabled` is `true`.
+
+Update the chart:
+
+[source,bash,subs="attributes+"]
+----
+helm upgrade --install --namespace cattle-ai-agent-system --create-namespace -f values.yaml rancher-ai-agent {oci-reg}
+----
+
+Restart the `rancher-ai-agent` deployment:
+
+[source,bash]
+----
+kubectl rollout restart deployment -n cattle-ai-agent-system rancher-ai-agent
+----
+
+[NOTE]
+.Token usage and response time
+====
+The planner sends more requests to the LLM than the supervisor. For example, it uses the LLM to create the plan, check the result of each task and combine the results. Expect higher token usage and longer response times for requests that result in a plan.
+====
+
 [#bring-your-own-mcp]
 == Bring your own MCP
 
@@ -847,15 +1104,53 @@ If you are using Server-Sent Events (SSE), please switch to a streamable HTTP co
 |===
 | Field | Description
 | **Name** | The identifying name for your Agent.
-| **Agent Profile** | A clear summary of the Agent's purpose. **Include example prompts**, as {short-project-name} uses this description to route user requests to the correct Agent.
+| **Agent Profile** | A clear summary of the Agent's purpose. **Include example prompts**, as {short-project-name} uses this description to route user requests to the correct Agent when users select *Adaptive Agent(s) Selection* in the chat.
 | **Endpoint** | The accessible URL of your MCP server +
 **Note**: The server must support Streamable HTTP.
 | **Authentication Type** | Choose the authentication method used to reach your MCP server: **Rancher Authentication** (internal), **Basic Authentication**, **OAuth2 authentication**, **Custom Headers authentication**, or **None**. +
 See xref:how-tos/how-to-admin.adoc#mcp-oauth2[Configure OAuth2 authentication] and xref:how-tos/how-to-admin.adoc#mcp-custom-headers[Configure Custom Headers authentication] for details.
-| **Human Validation Tools** | Select specific tools that require explicit user confirmation before {short-project-name} executes them.
+| **Human Validation Tools** | Select specific tools that require explicit user confirmation before {short-project-name} executes them. +
+You can select any tool of your MCP server.
+Because external tools have no preview, the confirmation prompt shows the tool name and its arguments. +
+See xref:how-tos/how-to-admin.adoc#human-validation-tools[Human validation tools] for details.
 | **Guidelines** | Provide the system prompt (instructions) for the agent. +
 See xref:how-tos/how-to-admin.adoc#multi-agent[Multi-Agent Configuration] for examples.
 |===
+
+[#human-validation-tools]
+=== Human validation tools
+
+Human validation tools are tools that {short-project-name} runs only after the user confirms the action in the chat.
+For details on what the user sees, see xref:how-tos/how-to-user.adoc#user-confirmation[Confirming Actions].
+
+{short-project-name} requires confirmation for a tool in the following cases:
+
+* The tool is listed in the **Human Validation Tools** field of the agent or in the `humanValidationTools` field of its `AIAgentConfig`.
+This works for any tool, including tools of external MCP servers.
+* The MCP server marks the tool with `requiresHumanValidation: true` in the `_meta` field of the tool definition.
+{short-project-name} adds these tools automatically, so you don't need to list them in the agent configuration.
+
+The confirmation prompt depends on the tools that the MCP server provides:
+
+* For tools of the Rancher MCP server, {short-project-name} first calls the matching preview tool, named `<tool-name>Plan`.
+The confirmation prompt then describes the change, and it can include a YAML preview of the resource.
+* For tools without a preview tool, such as tools of external MCP servers, the confirmation prompt shows the tool name and its arguments.
+
+The built-in agents require confirmation for the following tools:
+
+.Built-in tools that require confirmation
+[cols="1,3", options="header"]
+|===
+| Agent | Tools
+
+| **Rancher**
+| `createKubernetesResource`, `patchKubernetesResource`, `createProject`, `createGlobalRole`, `createGlobalRoleBinding`, `createProjectRoleTemplateBinding`, `moveNamespace`, `deleteGlobalRole`, `deleteGlobalRoleBinding`, `updateProjectQuota`, `updateNamespaceQuota`
+
+| **Cluster Provisioning**
+| `createImportedCluster`, `scaleClusterNodePool`, `createK3kCluster`, `investigateFailedProvisioningPlanApplication`, `updateNodePoolAutoscaling`
+|===
+
+The Continuous Delivery agent has no tools that require confirmation.
 
 [#mcp-trust-custom-cert]
 == Bring your own MCP with custom certificates
@@ -1045,7 +1340,22 @@ To limit a user to specific agents, create a new **Global Role**:
 
 Access granted to a user and to their groups is combined. Administrators see all agents.
 
-To let all users see all agents, set `aiAgent.rbac.enabled` to `false` in your `values.yaml`.
+A role that lists agents in `resourceNames` grants access only to those agents.
+When you add a custom agent, users with a restricted role do not see it until you add its name to `resourceNames`.
+The agent name is the `metadata.name` of its `AIAgentConfig`.
+
+If a user cannot access any agent, the chat displays the following message:
+
+----
+No AI agents are available for your role. If you believe this is an error, contact your administrator.
+----
+
+For more information, see xref:reference/troubleshooting.adoc#no-agents-available[No AI agents are available for your role].
+
+If {short-project-name} cannot use Rancher to verify the permissions of a user, the user cannot access any agent.
+
+Agent access control is enabled by default (`aiAgent.rbac.enabled: true`).
+To let all users with access to {short-project-name} see all agents, set `aiAgent.rbac.enabled` to `false` in your `values.yaml`.
 
 [#mcp-read-only]
 == Rancher MCP read-only mode
@@ -1068,6 +1378,127 @@ Update the chart with the new configuration:
 ----
 helm upgrade --install --namespace cattle-ai-agent-system --create-namespace -f values.yaml rancher-ai-agent {oci-reg}
 ----
+
+[#mcp-stdio]
+== Use the Rancher MCP server from external MCP clients
+
+You can use the Rancher MCP server outside of {short-project-name}, from an external MCP client such as Claude Code or Gemini CLI.
+In stdio mode, the MCP client starts the Rancher MCP server as a local subprocess.
+The client and the server exchange MCP messages over standard input and output.
+The LLM of the MCP client can then use the Rancher MCP tools to query and manage your Rancher clusters.
+
+In stdio mode, the Rancher MCP server runs on your workstation, not in the cluster.
+The `rancher-ai-agent` Helm chart doesn't configure it.
+The server uses a single Rancher API token for every tool call.
+
+[NOTE]
+.Version requirement
+====
+The stdio mode is available starting with version 1.2.0 of the Rancher MCP server image (`rancher-ai-mcp`).
+====
+
+[IMPORTANT]
+.API token permissions
+====
+The Rancher MCP server runs every tool call with the permissions of the user that owns the API token.
+Anything that this user can read or change in Rancher, the MCP client and its LLM can also read or change.
+{short-project-name} asks users to confirm actions that create or modify resources, but the Rancher MCP server in stdio mode doesn't.
+Whether the MCP client asks you to approve a tool call depends on the client and its configuration.
+The tools also send the data they return, such as resource definitions and logs, to the LLM provider of the MCP client.
+
+To limit the risk:
+
+* Create the API token for a dedicated user that only has the permissions it needs, rather than for an administrator.
+* Set an expiration date on the API token, and delete the token when you no longer need it.
+* Add the `--read-only` flag to only expose the tools that query Rancher.
+For more information, see xref:how-tos/how-to-admin.adoc#mcp-read-only[Rancher MCP read-only mode].
+* Don't commit MCP client configuration files that contain the API token to source control.
+====
+
+=== Create a Rancher API token
+
+. In the upper-right corner of the Rancher UI, select menu:User avatar[Account & API Keys].
+. Click btn:[Create API Key].
+. Enter a description and select an expiration period.
+. Leave the scope empty.
+A scoped API key only works against the Kubernetes API of a single cluster.
+. Click btn:[Create].
+. Copy the **Bearer Token** and store it in a secure location.
+Rancher only displays it once.
+
+For more information, see the link:https://documentation.suse.com/cloudnative/rancher-manager/latest/en/rancher-admin/users/settings/api-keys.html[API Keys] documentation.
+
+=== Server flags for stdio mode
+
+To run the Rancher MCP server in stdio mode, the MCP client runs the `mcp serve` command of the `rancher-ai-mcp` image.
+The command accepts the following flags:
+
+[cols="1,3", options="header"]
+|===
+| Flag | Description
+| `--stdio` | Serves MCP over standard input and output instead of HTTP.
+| `--rancher-url` | URL of the Rancher server. If not set, the server uses the `RANCHER_URL` environment variable.
+| `--rancher-token` | Rancher API token used for all tool calls. If not set, the server uses the `RANCHER_TOKEN` environment variable.
+| `--insecure` | Skips the TLS verification of the Rancher server certificate. By default, the server checks the certificate against the system trust store of the container. Use this flag if the Rancher server uses a self-signed certificate or a certificate signed by a private CA (certificate authority). *Warning:* Only use this flag in test environments. An attacker who intercepts the connection can read the API token and act with its permissions.
+| `--read-only` | Only registers the tools that query Rancher.
+|===
+
+The server writes its logs to standard error, because the MCP protocol uses standard output.
+
+=== Configure the MCP client
+
+The following examples start the Rancher MCP server with Docker.
+In the examples, replace these placeholders:
+
+* `<api-token>`: the bearer token of the Rancher API key.
+* `<version>`: version 1.2.0 or later of the image.
+
+The `--interactive` option of `docker run` keeps the standard input of the container open, which the stdio mode requires.
+The MCP client sets the `RANCHER_URL` and `RANCHER_TOKEN` environment variables.
+The `--env` options of `docker run` without a value pass these variables to the container, which keeps the API token out of the container arguments.
+To skip the TLS verification of the Rancher server certificate, add the `--insecure` flag after `--stdio`.
+
+To configure Claude Code, run the `claude mcp add` command:
+
+[source,bash]
+----
+claude mcp add \
+  --env RANCHER_URL=https://rancher.example.com \
+  --env RANCHER_TOKEN=<api-token> \
+  rancher -- \
+  docker run --interactive --rm \
+  --env RANCHER_URL --env RANCHER_TOKEN \
+  registry.suse.com/rancher/rancher-ai-mcp:<version> \
+  mcp serve --stdio
+----
+
+To configure Gemini CLI, add the `rancher` entry to the `mcpServers` section of `~/.gemini/settings.json`:
+
+[source,json]
+----
+{
+  "mcpServers": {
+    "rancher": {
+      "command": "docker",
+      "args": [
+        "run", "--interactive", "--rm",
+        "--env", "RANCHER_URL",
+        "--env", "RANCHER_TOKEN",
+        "registry.suse.com/rancher/rancher-ai-mcp:<version>",
+        "mcp", "serve", "--stdio"
+      ],
+      "env": {
+        "RANCHER_URL": "https://rancher.example.com",
+        "RANCHER_TOKEN": "<api-token>"
+      }
+    }
+  }
+}
+----
+
+To configure the server for a single project, use `.gemini/settings.json` in the project directory instead.
+
+To verify the configuration, start a new session in the MCP client and ask a question about your clusters, for example `List my Rancher clusters`.
 
 [#airgap]
 == Air Gap installation
@@ -1158,8 +1589,8 @@ Available UI Tools include:
 * **Select Options**: A list of max 3 options to choose from in case of the assistant needs additional information to proceed
 * **Explore**: Buttons to navigate to a related area in the Rancher UI.
 * **Open Console Logs**: Button to open the logs of a pod/container in the Rancher UI.
-* **Show Yaml**: Button to open a YAML viewer with the content of a resource.
-* **Show Yaml Diff**: Button to open a YAML viewer with the diff of a resource between the current state and the desired state.
+* **Show YAML**: Button to open a YAML viewer with the content of a resource.
+* **Show YAML Diff**: Button to open a YAML viewer with the diff of a resource between the current state and the desired state.
 
 === Installing UI Tools
 
@@ -1182,6 +1613,20 @@ The admins can control which UI Tools are available in the chat interface throug
 
 image::ui-tools-settings.png[UI Tools settings]
 
+[#ui-tools-details]
+To learn what a UI tool does before you enable or disable it, click the tool card in the **UI Tools** section. A details panel opens on the side of the page and displays the following information:
+
+* The name, description, category and revision of the tool.
+* **Detail**: An explanation of what the tool does.
+* **Usage**: An explanation of how users interact with the tool in the chat.
+* Preview screenshots of the tool in the chat. Click a screenshot to open it at full size in a new browser tab.
+
+image::ui-tools-details.png["Details panel of the Show YAML Diff UI tool with its description, revision, detail and preview screenshots", width="50%", align="center"]
+
+The preview screenshots are downloaded from the `rancher/rancher-ai-ui` GitHub repository. If your browser cannot reach GitHub, for example, in an air-gapped environment, the panel displays `Preview unavailable` instead of the screenshots.
+
+To close the details panel, click the close icon, click outside the panel or press kbd:[Esc].
+
 **UI Tools in action: Suggestions (Quick Actions) and Explore (View Pods)**
 
 When enabled, the assistant will include the corresponding UI elements in its responses whenever applicable, providing a more interactive and efficient user experience.
@@ -1193,7 +1638,7 @@ image::ui-tools-example.png[UI Tools in action]
 The UI tools consume additional tokens and increase the response time, so you may want to disable some of them (or all) if you prefer a faster and more concise response from the assistant.
 
 [#persistconversations]
-== Persist chat conversations
+== Persist chat conversations (experimental)
 
 Platform Administrators can persist chat conversations with {short-project-name} by using a PostgreSQL database. By default, conversation persistence is disabled.
 
